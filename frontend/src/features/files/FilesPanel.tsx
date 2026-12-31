@@ -172,16 +172,16 @@ export function FilesPanel({ projectId, locked, revision, onFiles, onUnsaved }: 
         <h2 id="files" className="px-3 font-display text-3xl font-medium">
           Files
         </h2>
-        <div className="my-3 flex">
+        <div className="my-3 flex gap-2 px-3">
           <Button
             tone="quiet"
-            className="px-3!"
+            className="px-4!"
             disabled={locked}
             onClick={() => setForm(form === 'new' ? null : 'new')}
           >
             New file
           </Button>
-          <Button tone="quiet" className="px-3!" disabled={busy !== null || locked} onClick={() => picker.current?.click()}>
+          <Button tone="quiet" className="px-4!" disabled={busy !== null || locked} onClick={() => picker.current?.click()}>
             Upload
           </Button>
           <input ref={picker} type="file" multiple hidden aria-label="Upload files" onChange={(e) => void upload(e)} />
@@ -243,7 +243,7 @@ export function FilesPanel({ projectId, locked, revision, onFiles, onUnsaved }: 
                 }}
               />
             ) : (
-              <div className="flex flex-wrap items-center gap-x-1 gap-y-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <h3 className="mr-auto min-w-0 font-mono text-sm wrap-anywhere">
                   {opened.path} <span className="opacity-85">({formatSize(opened.size)})</span>
                 </h3>

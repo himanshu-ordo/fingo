@@ -1,10 +1,10 @@
 import { useEffect, useId, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { AppHeader } from '../components/AppHeader'
+import { PromptBar } from '../components/PromptBar'
 import { Button, FieldNote, Problem } from '../components/ui'
 import { createProject, formatDate, listProjects, type Project } from '../features/projects/api'
 import { nameFrom } from '../features/projects/name'
-import { PromptBar } from '../features/projects/PromptBar'
 import { toFormErrors, type Page } from '../lib/api'
 
 function NewProject() {

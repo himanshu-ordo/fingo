@@ -1,11 +1,11 @@
 export type Tone = keyof typeof TONES
 
 const TONES = {
-  primary: 'bg-white text-ink hover:bg-paper',
+  primary: 'button-glass',
   // Takes its colour from what is around it: white on water, dark in a dialog.
-  quiet: 'hover:bg-current/10',
-  dark: 'bg-teal text-white hover:bg-deep',
-  danger: 'bg-coral-deep text-white hover:bg-[#842c1d]',
+  quiet: 'button-glass-quiet',
+  dark: 'button-glass-edge bg-teal/90 text-white hover:bg-teal',
+  danger: 'button-glass-edge bg-coral-deep/90 text-white hover:bg-coral-deep',
 }
 
 export const buttonClass = (tone: Tone = 'primary') =>

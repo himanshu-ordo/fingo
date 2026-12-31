@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { formatSeconds, pileHeight } from '../../components/step-cards'
+import { PromptBar } from '../../components/PromptBar'
 import { StepCards } from '../../components/StepCards'
 import { Button, Problem } from '../../components/ui'
 import { toFormErrors } from '../../lib/api'
@@ -101,31 +102,27 @@ function ChangeForm({ start, first, starting, unsaved, error, notice }: ChangeFo
         }}
       >
         <h2 className="font-display text-3xl font-medium">
-          <label htmlFor="change-request">
-            What should FINGO change?
-          </label>
+          <label htmlFor="change">What should FINGO change?</label>
         </h2>
-        <textarea
-          id="change-request"
-          aria-describedby="change-hint"
-          rows={3}
-          maxLength={2000}
-          value={request}
-          onChange={(event) => setRequest(event.target.value)}
-          className="mt-3 block w-full resize-y rounded-lg border border-line bg-white px-4 py-3 text-base text-ink"
-        />
-        <div className="mt-4 flex flex-wrap items-start justify-between gap-x-10 gap-y-4">
-          <div id="change-hint" className="max-w-xl">
-            <p>
-              {unsaved
-                ? 'Save your open changes first, so that FINGO works with your newest files.'
-                : 'Your files are kept as a version before anything changes, so you can always go back.'}
-            </p>
-            {notice}
-          </div>
-          <Button type="submit" disabled={!ready}>
-            {starting ? 'Starting…' : 'Change my website'}
-          </Button>
+        <div className="mt-4">
+          <PromptBar
+            id="change"
+            value={request}
+            onChange={setRequest}
+            placeholder="Make the heading bigger and add our opening hours"
+            action={starting ? 'Starting…' : 'Change my website'}
+            busy={starting}
+            blocked={!ready}
+            maxLength={2000}
+          />
+        </div>
+        <div id="change-note" className="mt-4 max-w-prose">
+          <p>
+            {unsaved
+              ? 'Save your open changes first, so that FINGO works with your newest files.'
+              : 'Your files are kept as a version before anything changes, so you can always go back.'}
+          </p>
+          {notice}
         </div>
       </form>
       {error && (

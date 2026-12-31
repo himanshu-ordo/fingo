@@ -44,7 +44,7 @@ function Finished({ steps, onAgain }: { steps: Step[]; onAgain: () => void }) {
       <button
         type="button"
         onClick={onAgain}
-        className="mt-8 min-h-11 rounded-full bg-white px-6 text-sm font-medium text-ink transition-colors hover:bg-paper"
+        className="button-glass mt-8 min-h-11 rounded-full px-6 text-sm font-medium transition-colors"
       >
         Run again
       </button>

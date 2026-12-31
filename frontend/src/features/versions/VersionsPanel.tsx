@@ -109,7 +109,7 @@ export function VersionsPanel({ projectId, files, blocked, onRestored }: Props) 
         </ul>
       )}
       {versions.length > SHORT && (
-        <Button tone="quiet" className="mt-2 -ml-6" onClick={() => setAll(!all)}>
+        <Button tone="quiet" className="mt-2" onClick={() => setAll(!all)}>
           {all ? 'Show fewer' : `Show all ${versions.length} versions`}
         </Button>
       )}
@@ -140,7 +140,7 @@ function Row({ projectId, version, blocked, onRestored, onDeleted }: RowProps) {
         </p>
         {note && <p className="line-clamp-2 text-sm wrap-anywhere opacity-85">{note}</p>}
       </div>
-      <div className="flex max-sm:-ml-6">
+      <div className="flex gap-2">
         {!current && (
           <ConfirmDialog
             action="Go back"

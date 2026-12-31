@@ -27,15 +27,15 @@ export function PreviewPanel({ projectId, files }: { projectId: string; files: P
           </p>
         </div>
         {possible && (
-          <div className="flex flex-wrap items-center max-sm:-ml-3">
-            <div role="group" aria-label="Screen size" className="mr-2 flex rounded-full bg-white/10 p-0.5 max-sm:hidden">
+          <div className="flex flex-wrap items-center gap-2">
+            <div role="group" aria-label="Screen size" className="flex rounded-full bg-white/10 p-0.5 max-sm:hidden">
               {(Object.keys(SIZES) as (keyof typeof SIZES)[]).map((name) => (
                 <button
                   key={name}
                   type="button"
                   aria-pressed={size === name}
                   onClick={() => setSize(name)}
-                  className="min-h-10 rounded-full px-4 text-sm font-medium aria-pressed:bg-white aria-pressed:text-ink"
+                  className="min-h-10 rounded-full px-4 text-sm font-medium aria-pressed:button-glass"
                 >
                   {SIZES[name]}
                 </button>

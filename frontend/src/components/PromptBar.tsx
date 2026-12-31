@@ -9,11 +9,25 @@ interface PromptBarProps {
   /** What the round button does, for people who cannot see its arrow. */
   action: string
   busy: boolean
-  invalid: boolean
+  /** It can be typed in, but not sent yet. */
+  blocked?: boolean
+  invalid?: boolean
+  maxLength?: number
 }
 
-/** One line that grows with its text. Sends the form it is in with Enter. */
-export function PromptBar({ id, value, onChange, placeholder, action, busy, invalid }: PromptBarProps) {
+/** One line that grows with its text. Sends the form it is in with Enter. What helps or went wrong
+ *  belongs in an element with the ID `<id>-note`. */
+export function PromptBar({
+  id,
+  value,
+  onChange,
+  placeholder,
+  action,
+  busy,
+  blocked = false,
+  invalid = false,
+  maxLength = 4000,
+}: PromptBarProps) {
   const bar = useRef<HTMLDivElement>(null)
   const cursor = useRef<HTMLSpanElement>(null)
   const [at, setAt] = useState(0)
@@ -36,7 +50,7 @@ export function PromptBar({ id, value, onChange, placeholder, action, busy, inva
     if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return
     if (matchMedia('(pointer: coarse)').matches) return
     event.preventDefault()
-    if (!busy) event.currentTarget.form?.requestSubmit()
+    if (!busy && !blocked) event.currentTarget.form?.requestSubmit()
   }
 
   return (
@@ -53,7 +67,7 @@ export function PromptBar({ id, value, onChange, placeholder, action, busy, inva
         <textarea
           id={id}
           rows={1}
-          maxLength={4000}
+          maxLength={maxLength}
           value={value}
           onChange={(event) => {
             onChange(event.target.value)
@@ -70,11 +84,11 @@ export function PromptBar({ id, value, onChange, placeholder, action, busy, inva
       </div>
       <button
         type="submit"
-        disabled={busy}
+        disabled={busy || blocked}
         aria-label={action}
         title={action}
-        className={`relative m-2 grid size-11 shrink-0 place-items-center rounded-full transition-colors ${
-          value.trim() || busy ? 'bg-white text-ink hover:bg-paper' : 'bg-white/15 text-white hover:bg-white/25'
+        className={`relative m-2 grid size-11 shrink-0 place-items-center rounded-full transition-colors disabled:cursor-not-allowed ${
+          (value.trim() && !blocked) || busy ? 'bg-white text-ink hover:bg-paper' : 'button-glass-quiet'
         }`}
       >
         <svg aria-hidden viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
