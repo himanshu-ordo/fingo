@@ -5,6 +5,7 @@ import { SystemStatusPage } from './pages/SystemStatusPage'
 
 export const routes: RouteObject[] = [
   { path: '/', element: <HomePage /> },
-  { path: '/status', element: <SystemStatusPage /> },
+  // The endpoints behind this page are switched off in production.
+  ...(import.meta.env.DEV ? [{ path: '/status', element: <SystemStatusPage /> }] : []),
   { path: '*', element: <NotFoundPage /> },
 ]

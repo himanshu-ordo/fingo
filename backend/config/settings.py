@@ -18,8 +18,9 @@ environ.Env.read_env(BASE_DIR / ".env")  # Real environment variables win over t
 DEBUG = env.bool("DEBUG", default=False)
 SECRET_KEY = env.str("SECRET_KEY")
 ALLOWED_HOSTS = env.list("ALLOWED_HOSTS", default=["localhost", "127.0.0.1"] if DEBUG else [])
-if render_hostname := env.str("RENDER_EXTERNAL_HOSTNAME", default=""):
-    ALLOWED_HOSTS.append(render_hostname)
+if railway_domain := env.str("RAILWAY_PUBLIC_DOMAIN", default=""):
+    # The second host is the one Railway's health checks use.
+    ALLOWED_HOSTS += [railway_domain, "healthcheck.railway.app"]
 CSRF_TRUSTED_ORIGINS = env.list("CSRF_TRUSTED_ORIGINS", default=[])
 
 # Unauthenticated diagnostic endpoints (/api/v1/system/...). Off in production.
@@ -39,6 +40,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -97,7 +99,7 @@ SESSION_COOKIE_SECURE = not DEBUG
 CSRF_COOKIE_SECURE = not DEBUG
 SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_SAMESITE = "Lax"
-# Render terminates TLS at its edge and forwards the original scheme.
+# The host terminates TLS at its edge and forwards the original scheme.
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 
 # --- API ------------------------------------------------------------------------
@@ -140,7 +142,7 @@ CELERY_RESULT_BACKEND_TRANSPORT_OPTIONS = {
 # Optional: without a URL, calls to the service fail cleanly and the rest of the API works.
 EXECUTION_SERVICE_URL = env.str("EXECUTION_SERVICE_URL", default="")
 if EXECUTION_SERVICE_URL and "://" not in EXECUTION_SERVICE_URL:
-    # Render supplies a bare host:port on its private network.
+    # Private networks usually give a bare host:port.
     EXECUTION_SERVICE_URL = f"http://{EXECUTION_SERVICE_URL}"
 EXECUTION_SERVICE_TOKEN = env.str("EXECUTION_SERVICE_TOKEN") if EXECUTION_SERVICE_URL else ""
 EXECUTION_SERVICE_TIMEOUT = env.float("EXECUTION_SERVICE_TIMEOUT", default=3.0)
@@ -152,6 +154,13 @@ TIME_ZONE = "UTC"
 USE_TZ = True
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
+
+# The built React app. Set in the Docker image; in development Vite serves it instead.
+FRONTEND_DIST = env.str("FRONTEND_DIST", default="")
+if FRONTEND_DIST:
+    WHITENOISE_ROOT = FRONTEND_DIST
+    # Vite puts a content hash in these names, so browsers can keep them for good.
+    WHITENOISE_IMMUTABLE_FILE_TEST = r"^/assets/.+-[\w-]{8}\.\w+$"
 
 LOGGING = {
     "version": 1,

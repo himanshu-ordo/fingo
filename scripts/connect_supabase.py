@@ -2,7 +2,7 @@
 
 Asks for the database password without showing it, finds the right pooler, locks the
 tables away from Supabase's public API and runs the migrations. The connection string is
-saved to backend/.env.supabase (ignored by Git) and copied to the clipboard for Render.
+saved to backend/.env.supabase (ignored by Git) and copied to the clipboard.
 """
 
 import getpass
@@ -94,7 +94,7 @@ def main() -> None:
     print(f"Saved to {target}")
     if sys.platform == "darwin":
         subprocess.run(["pbcopy"], input=url, text=True, check=True)  # noqa: S607
-        print("Copied to the clipboard, ready to paste into Render as DATABASE_URL")
+        print("Copied to the clipboard, ready to paste into your host as DATABASE_URL")
 
 
 if __name__ == "__main__":

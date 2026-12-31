@@ -7,8 +7,8 @@ export default defineConfig({
   server: {
     port: 5173,
     strictPort: true,
-    // The browser only ever talks to one origin. Render's rewrite rule does the
-    // same in production, so cookies stay first-party and no CORS is needed.
+    // The browser only ever talks to one origin. In production Django
+    // serves the built app itself, so cookies stay first-party and no CORS is needed.
     proxy: { '/api': 'http://127.0.0.1:8000' },
   },
   test: {

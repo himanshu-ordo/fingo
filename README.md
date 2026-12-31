@@ -45,7 +45,7 @@ Successful responses are `{"data": ...}`. Failures are `{"error": {"code", "mess
 | Endpoint | Purpose |
 | --- | --- |
 | `GET /api/v1/health/live` | The process is up |
-| `GET /api/v1/health/ready` | Database and Redis answer. 503 if not. Use this as the Render health check |
+| `GET /api/v1/health/ready` | Database and Redis answer. 503 if not. Used as the deploy health check |
 | `GET /api/v1/system/status` | Also checks the execution service |
 | `POST /api/v1/system/heartbeats` | Queue a test job for the worker |
 | `GET /api/v1/system/heartbeats/{id}` | Result of that job |
@@ -62,17 +62,21 @@ This asks for the database password, connects through the session pooler, runs t
 
 Local development and tests keep using the Postgres in `docker-compose.yml`, so they never touch production data.
 
-## Deploying to Render
+## Deployment
 
-[render.yaml](render.yaml) describes the three free services: frontend, API and Redis. In Render, choose **New > Blueprint**, pick this repository and paste the Supabase connection string when asked for `DATABASE_URL`. The other secrets are generated.
+FINGO runs on [Railway](https://railway.com), whose Free plan needs no payment card. The [Dockerfile](Dockerfile) packages Django with the built React app, and [railway.json](railway.json) runs migrations and health checks on each deploy.
 
-- The Celery worker and the execution service need a paid plan, so they are not deployed until a phase uses them (4 and 7). Background jobs do not run on Render before then.
-- The free API sleeps after 15 minutes without traffic and takes about a minute to wake.
-- If Render changes a service's address because the name is taken, update the two `onrender.com` addresses in `render.yaml`.
+```sh
+railway up   # from the repository root, once signed in and linked
+```
+
+- The Free plan allows three services and $5 of usage a month. FINGO uses two: the app and Redis.
+- The Celery worker is not deployed yet, so background jobs run only in local development. It is needed from Phase 4 and takes the third place. The execution service (Phase 7) would be the fourth.
+- When the monthly usage runs out, Railway stops the services until the next month. It cannot charge without a card.
 
 ## Design decisions
 
-- **One origin for the browser.** Vite proxies `/api` to Django, and a Render rewrite rule will do the same in production. Session cookies stay first-party and no CORS rules are needed.
+- **One origin for the browser.** Vite proxies `/api` to Django, and in production Django serves the built app itself. Session cookies stay first-party and no CORS rules are needed.
 - **The user model came first.** Django cannot easily change it after the first migration, so sign-in by email and UUID keys were set up in Phase 1.
 - **The execution service gets no secrets.** It has its own `.env` with only a shared token, because it will sit closest to untrusted generated code.
 - **Closed by default.** API endpoints require sign-in unless they opt out. Missing secrets stop startup.
