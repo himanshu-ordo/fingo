@@ -21,8 +21,6 @@ test('FINGO builds a website from a goal', async ({ page }) => {
     await page.getByRole('button', { name: name.split('/').at(-1), exact: true }).click()
     await expect(page.getByLabel(`Text of ${name}`)).toContainText(text)
   }
-  await page.getByRole('button', { name: 'Check files' }).click()
-  await expect(page.getByText('No problems found in 3 files.')).toBeVisible({ timeout: 15_000 })
 })
 
 // Phase 6 integration test: edit a file, save it, restore an earlier snapshot, ask for a change.

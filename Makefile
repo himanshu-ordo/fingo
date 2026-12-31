@@ -3,7 +3,7 @@
 setup:            ## Install dependencies and create local .env files
 	./scripts/setup-env.sh
 	cd backend && uv sync
-	cd execution && uv sync
+	cd execution && uv sync && uv run playwright install --only-shell chromium
 	cd frontend && npm ci && npx playwright install chromium
 
 supabase:         ## Connect to Supabase, secure it and run migrations
@@ -21,7 +21,7 @@ infra:            ## Start local Postgres and Redis
 migrate: infra
 	cd backend && uv run python manage.py migrate
 
-dev: migrate      ## Run Django, Celery, FastAPI and Vite
+dev: migrate      ## Run Django, Celery, FastAPI, the test browser and Vite
 	./scripts/dev.sh
 
 test: infra       ## Unit tests for all three codebases

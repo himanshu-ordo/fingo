@@ -11,11 +11,11 @@ from contextlib import asynccontextmanager, suppress
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, FastAPI, Request, Response, status
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request, Response, status
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, model_validator
 
-from app import pages
+from app import pages, testing
 from app.config import get_settings
 from app.security import require_internal_token
 from app.sessions import Sessions, SiteFile
@@ -52,6 +52,12 @@ class Preview(BaseModel):
     revision: int
 
 
+def _site(preview: NewPreview) -> dict[str, SiteFile]:
+    return {
+        file.path: SiteFile(file.content_type, file.content, file.link) for file in preview.files
+    }
+
+
 health = APIRouter(prefix="/health", tags=["health"])
 internal = APIRouter(
     prefix="/internal/v1", tags=["internal"], dependencies=[Depends(require_internal_token)]
@@ -73,11 +79,18 @@ async def ping() -> Status:
 async def save_preview(project_id: UUID, preview: NewPreview, request: Request) -> Preview:
     """Start showing a website, or replace the files of the one that is shown."""
     sessions: Sessions = request.app.state.sessions
-    files = {
-        file.path: SiteFile(file.content_type, file.content, file.link) for file in preview.files
-    }
-    session = sessions.save(str(project_id), files)
+    session = sessions.save(str(project_id), _site(preview))
     return Preview(path=f"/p/{session.token}/", revision=session.revision)
+
+
+@internal.post("/tests")
+async def test_website(preview: NewPreview, request: Request) -> testing.Report:
+    """Try a website in a real browser. Takes up to a few minutes."""
+    try:
+        return await testing.run(request.app.state.sessions, _site(preview))
+    except testing.TesterError as exc:
+        logger.exception("The test browser failed")
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "The test browser failed") from exc
 
 
 @internal.delete("/previews/{project_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -108,7 +121,9 @@ async def _guard(request: Request, call_next: Callable[[Request], Awaitable[Resp
         if public and request.headers.get("host", "").split(":")[0] == public:
             return JSONResponse({"detail": "Not Found"}, status.HTTP_404_NOT_FOUND)
         length = request.headers.get("content-length", "0")
-        if request.method == "PUT" and (not length.isdigit() or int(length) > MAX_BODY_BYTES):
+        if request.method in ("PUT", "POST") and (
+            not length.isdigit() or int(length) > MAX_BODY_BYTES
+        ):
             return JSONResponse({"detail": "Too large"}, status.HTTP_413_CONTENT_TOO_LARGE)
     return await call_next(request)
 

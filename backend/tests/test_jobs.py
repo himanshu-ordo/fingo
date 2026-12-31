@@ -25,7 +25,7 @@ class Broker:
         self.sent: list[uuid.UUID] = []
         self.down = False
 
-    def send_task(self, name, args) -> None:
+    def send_task(self, name, args, **options) -> None:
         assert name == "jobs.run"
         if self.down:
             raise OperationalError("down")

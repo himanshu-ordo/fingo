@@ -75,7 +75,8 @@ def send(job_id: UUID) -> bool:
     # Before sending, because a fast worker may be done before the next line runs.
     waiting.update(due_at=timezone.now() + RESEND_AFTER)
     try:
-        current_app.send_task("jobs.run", args=[str(job_id)])
+        # The result is in the table. Waiting for one would keep a connection open.
+        current_app.send_task("jobs.run", args=[str(job_id)], ignore_result=True)
     except (OperationalError, redis.RedisError, RuntimeError):
         logger.warning("Job %s could not be sent yet", job_id, exc_info=True)
         waiting.update(due_at=timezone.now())

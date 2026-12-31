@@ -188,6 +188,7 @@ def delete_project(project: Project) -> None:
             _stored(SnapshotFile.objects.filter(snapshot__project=project))
         )
         keys = [key for key, _ in keys]
+        keys += [key for run in project.test_runs.all() for key in run.pictures]
         project_id = str(project.pk)
         project.delete()
         delete_from_storage(keys)

@@ -40,6 +40,7 @@ INSTALLED_APPS = [
     "apps.core",
     "apps.jobs",
     "apps.projects",
+    "apps.testing",
 ]
 
 MIDDLEWARE = [
@@ -130,6 +131,8 @@ REST_FRAMEWORK = {
         "job_create": "60/min",
         "file_write": "240/min",
         "preview": "120/min",
+        # Each one keeps a browser busy, and there is only one.
+        "website_test": "1000/hour" if DEBUG else "30/hour",
         "file_upload": "1000/hour" if DEBUG else "100/hour",
     },
 }
@@ -142,7 +145,7 @@ REDIS_URL = env.str("REDIS_URL")
 
 CACHES = {
     "default": {
-        "BACKEND": "django.core.cache.backends.redis.RedisCache",
+        "BACKEND": "apps.core.cache.RedisCache",
         "LOCATION": REDIS_URL,
         "KEY_PREFIX": "fingo",
         "OPTIONS": {"socket_connect_timeout": 2, "socket_timeout": 2},
@@ -150,6 +153,8 @@ CACHES = {
 }
 
 CELERY_BROKER_URL = REDIS_URL
+# The site opens a connection when it sends a job, and keeps none. See apps.core.cache.
+CELERY_BROKER_POOL_LIMIT = 0
 CELERY_RESULT_BACKEND = REDIS_URL
 CELERY_TASK_SERIALIZER = "json"
 CELERY_RESULT_SERIALIZER = "json"

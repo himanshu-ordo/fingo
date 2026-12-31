@@ -75,6 +75,7 @@ test('pages, storage and mistakes', async ({ page }) => {
   await createFile(page, 'about2.txt', 'x')
   await expect(preview(page).getByRole('heading')).toHaveText('Ada12')
   await page.getByRole('button', { name: 'about.html' }).click()
+  await expect(page.getByLabel('Text of about.html')).toBeVisible()
   await page.getByRole('button', { name: 'Delete file' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Delete file' }).click()
   await expect(preview(page).getByRole('heading')).toHaveText('Home')

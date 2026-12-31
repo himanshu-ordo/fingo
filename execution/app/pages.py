@@ -27,6 +27,13 @@ _HEAD = re.compile(
 _ROOT_LINK = re.compile(r"""(\s(?:href|src|action|poster)\s{0,10}+=\s{0,10}+["']?)/(?!/)""", re.I)
 _ROOT_CSS_LINK = re.compile(r"""(url\(\s{0,10}+["']?|@import\s{1,10}+["'])/(?!/)""", re.I)
 
+# Scripts of the website itself, which have no address of another website in front.
+_OWN_SCRIPT = re.compile(
+    r"""<script(?=\s[^>]{0,1000}?\ssrc\s{0,10}+=\s{0,10}+["']?(?!https?:|//|data:|["'\s>]))"""
+    r"""|<script(?=\ssrc\s{0,10}+=\s{0,10}+["']?(?!https?:|//|data:|["'\s>]))""",
+    re.I,
+)
+
 router = APIRouter(tags=["previews"])
 
 
@@ -78,7 +85,10 @@ async def show(request: Request, token: str, path: str) -> Response:
         return RedirectResponse(file.link, status_code=302, headers=headers())
     content = file.content or ""
     if file.content_type == "text/html":
-        content = _with_helper(_ROOT_LINK.sub(rf"\1/p/{token}/", content))
+        content = _ROOT_LINK.sub(rf"\1/p/{token}/", content)
+        # To a page without an origin, even its own scripts are foreign, and browsers do not tell a
+        # page what went wrong in a foreign script. Unless it was loaded like this.
+        content = _with_helper(_OWN_SCRIPT.sub('<script crossorigin="anonymous"', content))
     elif file.content_type == "text/css":
         content = _ROOT_CSS_LINK.sub(rf"\1/p/{token}/", content)
     return Response(content, media_type=file.content_type, headers=headers())

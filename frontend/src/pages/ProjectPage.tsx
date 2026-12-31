@@ -4,11 +4,12 @@ import { AppHeader } from '../components/AppHeader'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { BuildPanel } from '../features/build/BuildPanel'
 import { useBuild } from '../features/build/useBuild'
-import { CheckFiles } from '../features/checks/CheckFiles'
 import type { ProjectFile } from '../features/files/api'
 import { FilesPanel } from '../features/files/FilesPanel'
 import { deleteProject, formatDate, getProject, type Project } from '../features/projects/api'
 import { PreviewPanel } from '../features/preview/PreviewPanel'
+import { fixRequest } from '../features/testing/fix-request'
+import { TestPanel } from '../features/testing/TestPanel'
 import { VersionsPanel } from '../features/versions/VersionsPanel'
 import type { ApiError } from '../lib/api'
 
@@ -94,6 +95,21 @@ function Workspace({ projectId }: { projectId: string }) {
         )}
       </div>
       {files && <PreviewPanel projectId={projectId} files={files} />}
+      {files && (
+        <TestPanel
+          projectId={projectId}
+          files={files}
+          unsaved={unsaved}
+          onFix={
+            build.builder?.enabled && !working
+              ? (report) => {
+                  void build.start(fixRequest(report))
+                  scrollTo({ top: 0, behavior: 'smooth' })
+                }
+              : undefined
+          }
+        />
+      )}
       <FilesPanel
         projectId={projectId}
         locked={working}
@@ -112,7 +128,6 @@ function Workspace({ projectId }: { projectId: string }) {
           onRestored()
         }}
       />
-      <CheckFiles projectId={projectId} />
     </>
   )
 }

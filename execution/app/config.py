@@ -14,6 +14,9 @@ class Settings(BaseSettings):
     app_origin: str = Field(default="http://localhost:5173", pattern=r"^https?://[\w.:-]+$")
     # The host that browsers use for previews. Internal endpoints do not exist there.
     public_host: str = ""
+    # Where the test browser finds this service, and where the browser waits for work.
+    own_url: str = "http://127.0.0.1:8100"
+    tester_port: int = 8200
 
 
 @lru_cache

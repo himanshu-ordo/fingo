@@ -46,14 +46,20 @@ def _bucket() -> str:
     return quote(settings.SUPABASE_STORAGE_BUCKET, safe="")
 
 
-def upload(key: str, content: IO[bytes], size: int, content_type: str) -> None:
+def upload(
+    key: str, content: IO[bytes], size: int, content_type: str, *, replace: bool = False
+) -> None:
     """Send a file in chunks, so a large one is never fully in memory."""
     content.seek(0)
     _request(
         "POST",
         f"/object/{_bucket()}/{quote(key)}",
         content=iter(lambda: content.read(64 * 1024), b""),
-        headers={"Content-Type": content_type, "Content-Length": str(size)},
+        headers={
+            "Content-Type": content_type,
+            "Content-Length": str(size),
+            "x-upsert": "true" if replace else "false",
+        },
         timeout=60,
     )
 

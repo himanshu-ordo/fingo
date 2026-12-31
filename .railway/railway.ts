@@ -22,6 +22,8 @@ export default defineRailway(() => {
     preDeploy: 'as-user fingo python manage.py migrate --noinput',
     healthcheck: '/api/v1/health/ready',
     healthcheckTimeout: 120,
+    // Sleeps after ten quiet minutes. Awake all month, everything together would cost more than $5.
+    deploy: { sleepApplication: true },
     replicas: region,
     env: {
       SECRET_KEY: { generator: '${{secret(64)}}', isSealed: true },

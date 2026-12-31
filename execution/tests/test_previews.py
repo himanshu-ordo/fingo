@@ -174,3 +174,27 @@ def test_hostile_files_are_served_quickly() -> None:
         pages._ROOT_CSS_LINK.sub("", page)
         pages._with_helper(page)
     assert time.monotonic() - started < 2
+
+
+@pytest.mark.parametrize(
+    ("tag", "own"),
+    [
+        ('<script src="a.js">', True),
+        ("<script defer src='/js/a.js'>", True),
+        ("<SCRIPT type=module src=a.js>", True),
+        ('<script src="https://cdn.test/a.js">', False),
+        ('<script async src="//cdn.test/a.js">', False),
+        ("<script>const src = 'a.js'</script>", False),
+        ('<script data-src="a.js">', False),
+    ],
+)
+def test_only_own_scripts_are_loaded_so_that_mistakes_show(client, tag, own) -> None:
+    path = save(client, text("index.html", f"<head></head>{tag}")).json()["path"]
+    assert ('crossorigin="anonymous"' in client.get(path).text) is own
+
+
+def test_hostile_script_tags_are_not_slow(client: TestClient) -> None:
+    path = save(client, text("index.html", "<script " * 50_000)).json()["path"]
+    start = time.perf_counter()
+    client.get(path)
+    assert time.perf_counter() - start < 2

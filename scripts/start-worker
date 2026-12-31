@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# The Celery worker and the preview service in one container, because the free host has no room for
-# another service. They run as different users. The preview service gets only the settings named
-# here, so it never sees the keys of the database, the storage or the AI.
+# The Celery worker, the preview service and the test browser in one container, because the free host
+# has no room for another service. They run as different users. The last two get only the settings
+# named here, so they never see the keys of the database, the storage or the AI.
 set -euo pipefail
 
 as-user fingo celery -A config worker --beat --concurrency 2 --loglevel INFO &
@@ -15,11 +15,20 @@ worker=$!
 ) &
 preview=$!
 
+(
+  cd /execution
+  # If memory runs out, the browser has to go first.
+  echo 1000 > /proc/self/oom_score_adj
+  exec env -i PATH=/execution/.venv/bin:/usr/local/bin:/usr/bin:/bin PYTHONUNBUFFERED=1 \
+    PLAYWRIGHT_BROWSERS_PATH="$PLAYWRIGHT_BROWSERS_PATH" as-user tester python -m tester.serve
+) &
+tester=$!
+
 # Celery finishes its jobs after a TERM, so wait for it.
-trap 'kill -TERM "$worker" "$preview" 2>/dev/null || true' TERM INT
+trap 'kill -TERM "$worker" "$preview" "$tester" 2>/dev/null || true' TERM INT
 code=0
-wait -n "$worker" "$preview" || code=$?
-# One of them ended. Stop the other too, and let the host start both again.
-kill -TERM "$worker" "$preview" 2>/dev/null || true
-wait "$worker" "$preview" 2>/dev/null || true
+wait -n "$worker" "$preview" "$tester" || code=$?
+# One of them ended. Stop the others too, and let the host start all of them again.
+kill -TERM "$worker" "$preview" "$tester" 2>/dev/null || true
+wait "$worker" "$preview" "$tester" 2>/dev/null || true
 exit "$code"

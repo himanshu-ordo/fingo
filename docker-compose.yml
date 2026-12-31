@@ -1,4 +1,4 @@
-# Local infrastructure only. In production these are Supabase and Render Key Value.
+# Local infrastructure only. In production these are Supabase and Redis on Railway.
 # Non-default ports avoid clashing with a Postgres or Redis already on this machine.
 name: fingo
 services:

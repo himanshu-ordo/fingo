@@ -38,5 +38,10 @@ def save_preview(project_id: UUID, files: list[dict[str, Any]]) -> dict[str, Any
     return _request("PUT", f"/internal/v1/previews/{project_id}", timeout=20, json={"files": files})
 
 
+def test_website(files: list[dict[str, Any]]) -> dict[str, Any]:
+    """Try these files in a real browser, which takes up to a few minutes."""
+    return _request("POST", "/internal/v1/tests", timeout=230, json={"files": files})
+
+
 def close_preview(project_id: str) -> None:
     _request("DELETE", f"/internal/v1/previews/{project_id}")

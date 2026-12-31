@@ -9,6 +9,9 @@ vi.mock('./features/projects/api')
 vi.mock('./features/build/api', () => ({
   getBuilder: () => Promise.resolve({ enabled: true, sent_to: null, recent: [] }),
 }))
+vi.mock('./features/testing/api', () => ({
+  getTesting: () => Promise.resolve({ enabled: true, latest: null, report: null }),
+}))
 vi.mock('./features/preview/api', () => ({ openPreview: () => new Promise(() => {}) }))
 vi.mock('./features/versions/api', () => ({ listVersions: () => Promise.resolve([]) }))
 vi.mock('./features/files/api', () => ({ listFiles: () => Promise.resolve([]) }))

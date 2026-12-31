@@ -4,7 +4,7 @@ Give it a goal. FINGO gets it done.
 
 An agent that builds and changes a website from a description. V1 produces plain HTML, CSS and JavaScript projects.
 
-**Status:** Phases 1 to 7 of 10 are done: setup, accounts and projects, project files, background jobs, AI generation, the code editor with versions, and the preview. FINGO can build a website, change it and show it, but it cannot test it in a browser or pack it as a ZIP yet.
+**Status:** Phases 1 to 8 of 10 are done: setup, accounts and projects, project files, background jobs, AI generation, the code editor with versions, the preview, and tests in a real browser. FINGO can build a website, change it, show it and test it, but it cannot pack it as a ZIP yet.
 
 ## Run it locally
 
@@ -12,7 +12,7 @@ You need Node 22+, Python 3.13, [uv](https://docs.astral.sh/uv/) and Docker.
 
 ```sh
 make setup   # install dependencies, create .env files with fresh secrets
-make dev     # start Postgres and Redis, migrate, run all four processes
+make dev     # start Postgres and Redis, migrate, run all five processes
 ```
 
 Open <http://localhost:5173/status>. All five rows should say "Working".
@@ -31,7 +31,7 @@ Open <http://localhost:5173/status>. All five rows should say "Working".
 | --- | --- | --- |
 | `frontend/` | React, Vite, TypeScript, Tailwind | Everything the user sees |
 | `backend/` | Django, DRF and the Celery worker | All business logic and all stored data |
-| `execution/` | FastAPI, on its own address | Previews of generated websites, in memory only |
+| `execution/` | FastAPI, on its own address, and the test browser | Previews and tests of generated websites, in memory only |
 
 ```
 Browser ── /api ──> Django ──> PostgreSQL (Supabase)
@@ -60,6 +60,7 @@ Successful responses are `{"data": ...}`. Failures are `{"error": {"code", "mess
 | `GET`, `DELETE /api/v1/projects/{id}/snapshots/{snapshot_id}` | See what going back to a version would change, or delete it |
 | `POST /api/v1/projects/{id}/snapshots/{snapshot_id}/restore` | Go back to a version |
 | `POST /api/v1/projects/{id}/preview` | Start the preview, or update it. Answers with its address |
+| `GET`, `POST /api/v1/projects/{id}/tests` | The latest test and report, or start a test. Answers 202 with a job |
 | `GET /api/v1/jobs/{id}` | Status, progress, result or error of a job you started |
 | `GET /api/v1/system/status` | Also checks the execution service |
 | `POST /api/v1/system/heartbeats` | Queue a test job for the worker |
@@ -120,6 +121,23 @@ The project page shows the website in a frame and loads it again after every cha
 | `APP_ORIGIN` | Execution service | FINGO's address, the only one that may show previews in a frame |
 | `PUBLIC_HOST` | Execution service | The public host name. `/internal/` does not exist there |
 
+## Tests
+
+"Test my website" is a background job in [backend/apps/testing/pipeline.py](backend/apps/testing/pipeline.py):
+
+1. It reads the files and looks for missing files, broken links and invalid JSON.
+2. The execution service makes a private copy of the website, under an address that only the test browser gets. The user's own preview is not touched.
+3. Playwright opens up to six pages in Chromium, each as on a computer and as on a phone. It scrolls, takes a picture, fills in the forms and presses up to twelve buttons for each.
+4. It reports pages that are empty, stuck or too wide for a phone, files that do not load, mistakes in scripts with their file and line, and links to places that do not exist. A button that seems to do nothing is only a hint, because it may be right.
+5. Django saves the report and puts the pictures in Supabase Storage. A project keeps its latest report. "Let FINGO fix this" sends the problems to the AI as a change.
+
+Here generated code does run on our side, so the browser is on its own:
+
+- It is a separate process and, in production, a separate user without secrets. It starts for one test and ends with it.
+- [execution/tester/proxy.py](execution/tester/proxy.py) is its only way out. It connects to public addresses on port 443 only, so a page cannot reach the database, Redis or any other internal address.
+- Every page has a time and memory limit, and what comes back is checked before it is saved.
+- Chromium's own sandbox is on where the host allows it. The log says "The browser's own sandbox is on" or "off" at the start.
+
 ## Supabase
 
 ```sh
@@ -149,8 +167,8 @@ railway up --service worker  # deploy the same code to the background worker
 
 Live at <https://fingo-production-d8482b14.up.railway.app>. Pushing to GitHub does not deploy.
 
-- The Free plan allows three services and $5 of usage a month. FINGO uses all three: the app, the Celery worker and Redis. The worker needs 220 to 260 MB of memory and never sleeps, which costs roughly $2.50 of the $5.
-- The execution service would be a fourth service, so it runs in the worker's container, on the worker's public address. [scripts/start-worker](scripts/start-worker) starts both as different users, and the execution service cannot read the worker's keys. If one of them stops, Railway starts both again.
+- The Free plan allows three services and $5 of usage a month. FINGO uses all three: the app, the Celery worker and Redis. The worker with the preview service needs about 330 MB of memory and never sleeps, which costs roughly $3.30 of the $5. The app sleeps after ten quiet minutes. Awake all month, it would cost $1.60 and the total would be over $5.
+- The execution service would be a fourth service, so it runs in the worker's container, on the worker's public address. So does the test browser. [scripts/start-worker](scripts/start-worker) starts them as different users, and only the worker can read its keys. If one of them stops, Railway starts all of them again.
 - When the monthly usage runs out, Railway stops the services until the next month. It cannot charge without a card.
 
 ## Design decisions
@@ -165,4 +183,5 @@ Live at <https://fingo-production-d8482b14.up.railway.app>. Pushing to GitHub do
 - **AI answers are untrusted input.** Real answers have been valid JSON marked as finished with a page that stopped in the middle of a tag, so completeness is checked and not assumed.
 - **CodeMirror is loaded on demand.** It is larger than the rest of the app together, so it comes only when someone opens a text file.
 - **The sea is one WebGL shader** in `frontend/src/features/ocean/`, shared by the landing page and, slightly blurred, the background of every other page. It has no animation library and no video. It stops when the tab is hidden, lowers its resolution on slow devices, stays still for people who prefer reduced motion, and is replaced by a plain background without WebGL or a graphics chip.
+- **No idle connections.** The app closes its database and Redis connections after each request. Redis checks on open ones every few minutes, and that would keep the app from sleeping.
 - **Django 5.2 LTS** rather than 6.1, for its longer support window.

@@ -22,6 +22,19 @@ def show(project: Project) -> dict[str, str | int]:
     """Start a preview, or update the one there is. Returns its address and revision."""
     if not settings.PREVIEW_URL or not settings.EXECUTION_SERVICE_URL:
         raise ServiceUnavailable("The preview is not set up here.")
+    try:
+        preview = execution_client.save_preview(project.pk, files_to_show(project))
+    except execution_client.ExecutionServiceError as exc:
+        logger.exception("The preview failed")
+        raise ServiceUnavailable("The preview does not work right now. Try again shortly.") from exc
+    return {
+        "url": settings.PREVIEW_URL.rstrip("/") + preview["path"],
+        "revision": preview["revision"],
+    }
+
+
+def files_to_show(project: Project) -> list[dict[str, str]]:
+    """The files as the execution service wants them. Images are links that work for a while."""
     rows = list(project.files.values_list("path", "content_type", "size", "storage_key"))
     if not any(path == "index.html" for path, *_ in rows):
         raise Conflict("The preview needs a file called index.html.", code="no_start_page")
@@ -35,7 +48,7 @@ def show(project: Project) -> dict[str, str | int]:
     except storage.StorageError:
         logger.exception("The preview has no images")
         links = {}
-    files = [
+    return [
         {"path": path, "content_type": kind, "content": content}
         for path, kind, content in project.files.filter(storage_key="").values_list(
             "path", "content_type", "content"
@@ -45,12 +58,3 @@ def show(project: Project) -> dict[str, str | int]:
         for path, kind, _, key in rows
         if key in links
     ]
-    try:
-        preview = execution_client.save_preview(project.pk, files)
-    except execution_client.ExecutionServiceError as exc:
-        logger.exception("The preview failed")
-        raise ServiceUnavailable("The preview does not work right now. Try again shortly.") from exc
-    return {
-        "url": settings.PREVIEW_URL.rstrip("/") + preview["path"],
-        "revision": preview["revision"],
-    }

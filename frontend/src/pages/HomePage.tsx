@@ -76,7 +76,7 @@ export function HomePage() {
               </p>
               <p className="mt-4 max-w-md leading-relaxed">
                 This is a demo of one task. FINGO is in early development: today it writes, changes and shows your
-                website. Testing in a real browser and download come next.
+                website. Download comes next.
               </p>
             </div>
             <TaskStack paused={!moving && !reducedMotion} />
