@@ -4,7 +4,7 @@ Give it a goal. FINGO gets it done.
 
 An agent that plans, writes, previews and tests a website from a description. V1 produces plain HTML, CSS and JavaScript projects.
 
-**Status:** Phases 1 and 2 of 10 are done: setup, accounts and projects. The landing page is finished. AI generation is not built yet.
+**Status:** Phases 1 to 4 of 10 are done: setup, accounts and projects, project files, and background jobs. The landing page is finished. AI generation is not built yet.
 
 ## Run it locally
 
@@ -54,6 +54,8 @@ Successful responses are `{"data": ...}`. Failures are `{"error": {"code", "mess
 | `GET`, `POST /api/v1/projects/{id}/files` | List the files, or create a text file |
 | `POST /api/v1/projects/{id}/files/upload` | Upload a file as form data: `path` and `file` |
 | `GET`, `PATCH`, `DELETE /api/v1/projects/{id}/files/{file_id}` | Read, change or delete a file. A `PATCH` sends the `version` it is based on and gets 409 if there is a newer one |
+| `POST /api/v1/projects/{id}/checks` | Start a background check of the files. Answers 202 with a job |
+| `GET /api/v1/jobs/{id}` | Status, result or error of a job you started |
 | `GET /api/v1/system/status` | Also checks the execution service |
 | `POST /api/v1/system/heartbeats` | Queue a test job for the worker |
 | `GET /api/v1/system/heartbeats/{id}` | Result of that job |
@@ -85,13 +87,14 @@ FINGO runs on [Railway](https://railway.com), whose Free plan needs no payment c
 ```sh
 npm --prefix .railway ci
 railway config plan          # preview changes to services or settings
-railway up --service fingo   # deploy the code in this folder
+railway up --service fingo   # deploy the site, and migrate the database
+railway up --service worker  # deploy the same code to the background worker
 ```
 
 Live at <https://fingo-production-d8482b14.up.railway.app>. Pushing to GitHub does not deploy.
 
-- The Free plan allows three services and $5 of usage a month. FINGO uses two: the app and Redis.
-- The Celery worker is not deployed yet, so background jobs run only in local development. It is needed from Phase 4 and takes the third place. The execution service (Phase 7) would be the fourth.
+- The Free plan allows three services and $5 of usage a month. FINGO uses all three: the app, the Celery worker and Redis. The worker needs about 160 MB of memory and never sleeps, which costs roughly $1.70 of the $5.
+- The execution service (Phase 7) would be a fourth service, so it needs another place.
 - When the monthly usage runs out, Railway stops the services until the next month. It cannot charge without a card.
 
 ## Design decisions
@@ -100,6 +103,8 @@ Live at <https://fingo-production-d8482b14.up.railway.app>. Pushing to GitHub do
 - **The user model came first.** Django cannot easily change it after the first migration, so sign-in by email and UUID keys were set up in Phase 1.
 - **The execution service gets no secrets.** It has its own `.env` with only a shared token, because it will sit closest to untrusted generated code.
 - **Closed by default.** API endpoints require sign-in unless they opt out. Missing secrets stop startup.
-- **All jobs are queued through `apps/core/dispatch.py`,** which turns a Redis outage into a quick 503.
-- **The landing sea is one WebGL shader** in `frontend/src/features/landing/`, with no animation library and no video. It stops when the tab is hidden, lowers its resolution on slow devices, stays still for people who prefer reduced motion, and falls back to a plain waterline without WebGL.
+- **Background work is a row in Postgres first.** `enqueue()` in `apps/jobs/service.py` saves the job in the same transaction as the change that needs it, and Celery only gets its ID. Every 15 seconds a relay sends what was not sent, retries what failed for a moment, and rescues jobs whose worker died. Redis can lose everything without losing work.
+- **Jobs can run twice, but count once.** A worker claims a job in one statement, a late worker cannot overwrite a newer attempt, and clients can send an `Idempotency-Key` so that a repeated request does not start a second job.
+- **One correlation ID** follows a request into its jobs and every log line. It is in the `X-Correlation-ID` header of every response.
+- **The sea is one WebGL shader** in `frontend/src/features/ocean/`, shared by the landing page and, slightly blurred, the background of every other page. It has no animation library and no video. It stops when the tab is hidden, lowers its resolution on slow devices, stays still for people who prefer reduced motion, and is replaced by a plain background without WebGL or a graphics chip.
 - **Django 5.2 LTS** rather than 6.1, for its longer support window.

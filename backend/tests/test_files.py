@@ -9,6 +9,7 @@ from rest_framework.test import APIClient
 
 from apps.accounts.models import User
 from apps.core import storage
+from apps.jobs import service as jobs
 from apps.projects import paths
 from apps.projects.models import Project, ProjectFile
 
@@ -47,6 +48,8 @@ def bucket(monkeypatch) -> FakeStorage:
     fake = FakeStorage()
     for name in ("upload", "delete", "link"):
         monkeypatch.setattr(storage, name, getattr(fake, name))
+    # Background work happens at once here. test_jobs.py covers how it is sent and retried.
+    monkeypatch.setattr(jobs, "send", jobs.run)
     return fake
 
 

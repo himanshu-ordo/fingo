@@ -4,6 +4,7 @@ One settings module, driven entirely by the environment. Defaults are the safe
 production values, so a missing variable fails loudly instead of opening a hole.
 """
 
+import tempfile
 from pathlib import Path
 
 import environ
@@ -36,10 +37,12 @@ INSTALLED_APPS = [
     "rest_framework",
     "apps.accounts",
     "apps.core",
+    "apps.jobs",
     "apps.projects",
 ]
 
 MIDDLEWARE = [
+    "apps.core.correlation.CorrelationMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
@@ -121,6 +124,7 @@ REST_FRAMEWORK = {
         # Automated browser tests register many users from one address.
         "register_ip": "1000/hour" if DEBUG else "20/hour",
         "project_create": "1000/hour" if DEBUG else "60/hour",
+        "job_create": "60/min",
         "file_write": "240/min",
         "file_upload": "1000/hour" if DEBUG else "100/hour",
     },
@@ -147,11 +151,23 @@ CELERY_TASK_SERIALIZER = "json"
 CELERY_RESULT_SERIALIZER = "json"
 CELERY_ACCEPT_CONTENT = ["json"]
 CELERY_RESULT_EXPIRES = 60 * 60
-CELERY_TASK_DEFAULT_QUEUE = "default"
+CELERY_TASK_DEFAULT_QUEUE = env.str("CELERY_QUEUE", default="default")
 CELERY_TASK_TRACK_STARTED = True
 CELERY_TASK_TIME_LIMIT = 10 * 60
 CELERY_TASK_SOFT_TIME_LIMIT = 9 * 60
 CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
+# Workers log in the same format as the API, including the correlation ID.
+CELERY_WORKER_HIJACK_ROOT_LOGGER = False
+RELAY_SECONDS = 15
+CELERY_BEAT_SCHEDULE = {
+    # If the worker is busy, old copies are dropped instead of piling up.
+    "jobs-relay": {
+        "task": "jobs.relay",
+        "schedule": RELAY_SECONDS,
+        "options": {"expires": RELAY_SECONDS},
+    }
+}
+CELERY_BEAT_SCHEDULE_FILENAME = str(Path(tempfile.gettempdir()) / "fingo-celerybeat")
 # Fail fast when Redis is down, so an API request returns 503 instead of hanging.
 CELERY_BROKER_TRANSPORT_OPTIONS = {"socket_connect_timeout": 2, "socket_timeout": 5}
 CELERY_TASK_PUBLISH_RETRY_POLICY = {"max_retries": 1, "interval_start": 0, "interval_max": 0.2}
@@ -200,7 +216,21 @@ if FRONTEND_DIST:
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
-    "formatters": {"line": {"format": "%(asctime)s %(levelname)s %(name)s %(message)s"}},
-    "handlers": {"console": {"class": "logging.StreamHandler", "formatter": "line"}},
+    "filters": {"correlation": {"()": "apps.core.correlation.LogFilter"}},
+    "formatters": {
+        "line": {"format": "%(asctime)s %(levelname)s %(name)s [%(correlation_id)s] %(message)s"}
+    },
+    "handlers": {
+        "console": {
+            "class": "logging.StreamHandler",
+            "formatter": "line",
+            "filters": ["correlation"],
+        }
+    },
     "root": {"handlers": ["console"], "level": env.str("LOG_LEVEL", default="INFO")},
+    # Celery's own lines about every task would bury the rest: the relay alone runs all day.
+    "loggers": {
+        name: {"level": "WARNING"}
+        for name in ("celery.beat", "celery.worker.strategy", "celery.app.trace")
+    },
 }

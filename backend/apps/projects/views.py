@@ -16,6 +16,8 @@ from rest_framework.views import APIView
 from apps.core import storage
 from apps.core.api import ServiceUnavailable, success
 from apps.core.throttling import UserThrottle
+from apps.jobs import service as jobs
+from apps.jobs.views import JobCreateThrottle, idempotency_key, job_data
 from apps.projects import files, paths
 from apps.projects.models import Project, ProjectFile
 from apps.projects.serializers import (
@@ -134,6 +136,22 @@ class FileDetailView(ProjectFilesView):
     def delete(self, request: Request, project_id: UUID, file_id: UUID) -> Response:
         files.delete(self.project(), file_id)
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class ProjectCheckView(ProjectFilesView):
+    """Looks for mistakes in the files, such as links to files that do not exist."""
+
+    def get_throttles(self) -> list[UserThrottle]:
+        return [JobCreateThrottle()]
+
+    def post(self, request: Request, project_id: UUID) -> Response:
+        job = jobs.enqueue(
+            "project.check",
+            {"project_id": str(self.project().pk)},
+            owner=request.user,
+            idempotency_key=idempotency_key(request),
+        )
+        return success(job_data(job), status.HTTP_202_ACCEPTED)
 
 
 def with_content(file: ProjectFile) -> dict[str, Any]:

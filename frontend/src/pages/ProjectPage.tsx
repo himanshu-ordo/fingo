@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { AppHeader } from '../components/AppHeader'
 import { ConfirmDialog } from '../components/ConfirmDialog'
+import { CheckFiles } from '../features/checks/CheckFiles'
 import { FilesPanel } from '../features/files/FilesPanel'
 import { deleteProject, formatDate, getProject, type Project } from '../features/projects/api'
 import type { ApiError } from '../lib/api'
@@ -60,6 +61,7 @@ export function ProjectPage() {
             </div>
             <p className="mt-6 max-w-prose leading-relaxed whitespace-pre-wrap wrap-anywhere">{project.goal}</p>
             <FilesPanel projectId={project.id} />
+            <CheckFiles projectId={project.id} />
           </>
         )}
       </main>

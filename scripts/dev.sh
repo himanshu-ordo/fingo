@@ -12,7 +12,7 @@ cleanup() {
 trap cleanup EXIT INT TERM
 
 (cd backend && exec uv run python manage.py runserver 127.0.0.1:8000) & pids+=($!)
-(cd backend && exec uv run celery -A config worker --loglevel info --concurrency 2) & pids+=($!)
+(cd backend && exec uv run celery -A config worker --beat --concurrency 2 --loglevel INFO) & pids+=($!)
 (cd execution && exec uv run uvicorn app.main:create_app --factory --reload --port 8100) & pids+=($!)
 (cd frontend && exec npm run dev) & pids+=($!)
 

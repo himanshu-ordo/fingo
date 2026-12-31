@@ -16,6 +16,7 @@ from rest_framework.generics import get_object_or_404
 
 from apps.core import storage
 from apps.core.api import Conflict, ServiceUnavailable
+from apps.jobs import service as jobs
 from apps.projects import paths
 from apps.projects.models import Project, ProjectFile
 
@@ -127,17 +128,10 @@ def delete_project(project: Project) -> None:
 
 
 def delete_from_storage(keys: Sequence[str]) -> None:
-    """Runs only once the database change is final, so a rollback never loses a file."""
-    if not keys:
-        return
-
-    def run() -> None:
-        try:
-            storage.delete(keys)
-        except storage.StorageError:
-            logger.exception("Files left behind in storage: %s", keys)
-
-    transaction.on_commit(run)
+    """Part of the surrounding transaction: a rollback keeps the files, and a commit is sure
+    to remove them, even if storage is down at that moment."""
+    if keys:
+        jobs.enqueue("storage.delete", {"keys": list(keys)})
 
 
 def _lock(project: Project) -> None:
