@@ -5,7 +5,6 @@ tables away from Supabase's public API and runs the migrations. The connection s
 saved to backend/.env.supabase (ignored by Git) and copied to the clipboard.
 """
 
-import getpass
 import os
 import subprocess
 import sys
@@ -13,11 +12,11 @@ from pathlib import Path
 from urllib.parse import quote
 
 import psycopg
+from prompt import ask_secret
 
 PROJECT = "wvruhqncgqiejyoowynf"
 REGION = "eu-west-1"
 BACKEND = Path(__file__).resolve().parent.parent / "backend"
-PROMPT = f"Database password for Supabase project {PROJECT}"
 
 # Supabase grants its public API roles access to new tables. FINGO never uses that API,
 # so take the access away before any table exists.
@@ -33,19 +32,6 @@ WHERE relnamespace = 'public'::regnamespace AND relkind IN ('r', 'p', 'v', 'm') 
     has_table_privilege('anon', oid, 'SELECT, INSERT, UPDATE, DELETE')
     OR has_table_privilege('authenticated', oid, 'SELECT, INSERT, UPDATE, DELETE'))
 """
-
-
-def ask_password() -> str:
-    if sys.stdin.isatty():
-        return getpass.getpass(f"{PROMPT}: ")
-    script = (
-        f'text returned of (display dialog "{PROMPT}" default answer "" with hidden answer '
-        'with title "FINGO" buttons {"Cancel", "Connect"} default button "Connect")'
-    )
-    result = subprocess.run(["osascript", "-e", script], capture_output=True, text=True)  # noqa: S603, S607
-    if result.returncode:
-        sys.exit("Cancelled. Nothing was changed.")
-    return result.stdout.rstrip("\n")
 
 
 def find_pooler(password: str) -> str:
@@ -69,9 +55,7 @@ def find_pooler(password: str) -> str:
 
 
 def main() -> None:
-    password = ask_password()
-    if not password:
-        sys.exit("No password given. Nothing was changed.")
+    password = ask_secret(f"Database password for Supabase project {PROJECT}")
     url = find_pooler(password)
 
     with psycopg.connect(url) as connection:

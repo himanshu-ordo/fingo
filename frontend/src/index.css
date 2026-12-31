@@ -3,6 +3,7 @@
 @theme {
   --font-display: 'Cormorant Garamond Variable', Georgia, serif;
   --font-sans: 'Inter Variable', system-ui, sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', Menlo, monospace;
 
   --color-paper: #f4f3ef;
   --color-ink: #10333a;

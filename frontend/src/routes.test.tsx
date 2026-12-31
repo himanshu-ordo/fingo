@@ -38,7 +38,9 @@ test('signed-in users skip the log in page', async () => {
 
 test('the home page leads somewhere', async () => {
   visit('/', 'signed-out')
-  expect(await screen.findByRole('link', { name: 'Get started' })).toHaveAttribute('href', '/register')
+  for (const link of await screen.findAllByRole('link', { name: 'Get started' })) {
+    expect(link).toHaveAttribute('href', '/register')
+  }
   expect(screen.getByRole('link', { name: 'Log in' })).toHaveAttribute('href', '/login')
 })
 

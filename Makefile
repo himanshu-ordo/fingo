@@ -1,4 +1,4 @@
-.PHONY: setup supabase infra migrate dev test test-integration e2e lint
+.PHONY: setup supabase gemini infra migrate dev test test-integration e2e lint
 
 setup:            ## Install dependencies and create local .env files
 	./scripts/setup-env.sh
@@ -8,6 +8,9 @@ setup:            ## Install dependencies and create local .env files
 
 supabase:         ## Connect to Supabase, secure it and run migrations
 	cd backend && uv run python ../scripts/connect_supabase.py
+
+gemini:           ## Check and save the Gemini API key
+	cd backend && uv run python ../scripts/connect_gemini.py
 
 infra:            ## Start local Postgres and Redis
 	docker compose up -d --wait

@@ -4,7 +4,7 @@ const PASSWORD = 'correct-horse-battery'
 
 async function register(page: Page, email: string) {
   await page.goto('/')
-  await page.getByRole('link', { name: 'Get started' }).click()
+  await page.getByRole('link', { name: 'Get started' }).first().click()
   await page.getByLabel('Email').fill(email)
   await page.getByLabel('Password').fill(PASSWORD)
   await page.getByRole('button', { name: 'Create account' }).click()

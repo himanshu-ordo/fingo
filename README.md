@@ -4,7 +4,7 @@ Give it a goal. FINGO gets it done.
 
 An agent that plans, writes, previews and tests a website from a description. V1 produces plain HTML, CSS and JavaScript projects.
 
-**Status:** Phases 1 and 2 of 10 are done: setup, accounts and projects. AI generation and the full landing page are not built yet.
+**Status:** Phases 1 and 2 of 10 are done: setup, accounts and projects. The landing page is finished. AI generation is not built yet.
 
 ## Run it locally
 
@@ -23,6 +23,7 @@ Open <http://localhost:5173/status>. All five rows should say "Working".
 | `make test-integration` | A real Celery worker against real Redis and Postgres |
 | `make e2e` | Browser test through every service (needs `make dev` running) |
 | `make lint` | Ruff, oxlint and the TypeScript compiler |
+| `make gemini` | Check a Gemini API key and save it to `backend/.env` (used from Phase 5) |
 
 ## Layout
 
@@ -91,4 +92,5 @@ Live at <https://fingo-production-d8482b14.up.railway.app>. Pushing to GitHub do
 - **The execution service gets no secrets.** It has its own `.env` with only a shared token, because it will sit closest to untrusted generated code.
 - **Closed by default.** API endpoints require sign-in unless they opt out. Missing secrets stop startup.
 - **All jobs are queued through `apps/core/dispatch.py`,** which turns a Redis outage into a quick 503.
+- **The landing sea is one WebGL shader** in `frontend/src/features/landing/`, with no animation library and no video. It stops when the tab is hidden, lowers its resolution on slow devices, stays still for people who prefer reduced motion, and falls back to a plain waterline without WebGL.
 - **Django 5.2 LTS** rather than 6.1, for its longer support window.
