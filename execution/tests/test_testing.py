@@ -169,7 +169,8 @@ def test_the_browsers_files_leave_the_memory(monkeypatch, tmp_path) -> None:
         raising=False,
     )
     serve.give_memory_back()
-    assert dropped == [(1, 0, 0, 4)]
+    assert dropped[0] == (1, 0, 0, 4)
+    assert max(size for size, *_ in dropped) > 50_000_000  # Playwright's own Node.
 
 
 def test_the_memory_in_use_is_logged(tmp_path) -> None:

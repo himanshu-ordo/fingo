@@ -10,6 +10,8 @@ import logging
 import os
 import signal
 import sys
+from importlib.util import find_spec
+from itertools import chain
 from pathlib import Path
 
 from tester.sandbox import sandbox_works
@@ -69,10 +71,13 @@ async def _browse(request: bytes) -> bytes:
 def give_memory_back() -> None:
     """Linux keeps the files of the browser in memory for the next start. That is 300 MB, which the
     host counts and charges for all month, and starting without them takes only a moment longer."""
-    folder = os.environ.get("PLAYWRIGHT_BROWSERS_PATH")
-    if not folder or not hasattr(os, "posix_fadvise"):
+    browsers = os.environ.get("PLAYWRIGHT_BROWSERS_PATH")
+    playwright = find_spec("playwright")
+    if not browsers or not playwright or not playwright.origin or not hasattr(os, "posix_fadvise"):
         return
-    for path in Path(folder).rglob("*"):
+    # Playwright brings its own Node, which is almost as large as the browser.
+    driver = Path(playwright.origin).parent / "driver"
+    for path in chain(Path(browsers).rglob("*"), driver.rglob("*")):
         if path.is_symlink() or not path.is_file():
             continue
         try:
