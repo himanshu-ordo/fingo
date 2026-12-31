@@ -64,11 +64,15 @@ Local development and tests keep using the Postgres in `docker-compose.yml`, so 
 
 ## Deployment
 
-FINGO runs on [Railway](https://railway.com), whose Free plan needs no payment card. The [Dockerfile](Dockerfile) packages Django with the built React app, and [railway.json](railway.json) runs migrations and health checks on each deploy.
+FINGO runs on [Railway](https://railway.com), whose Free plan needs no payment card. The [Dockerfile](Dockerfile) packages Django with the built React app, and [.railway/railway.ts](.railway/railway.ts) describes the services, migrations and health check.
 
 ```sh
-railway up   # from the repository root, once signed in and linked
+npm --prefix .railway ci
+railway config plan          # preview changes to services or settings
+railway up --service fingo   # deploy the code in this folder
 ```
+
+Live at <https://fingo-production-d8482b14.up.railway.app>. Pushing to GitHub does not deploy.
 
 - The Free plan allows three services and $5 of usage a month. FINGO uses two: the app and Redis.
 - The Celery worker is not deployed yet, so background jobs run only in local development. It is needed from Phase 4 and takes the third place. The execution service (Phase 7) would be the fourth.
