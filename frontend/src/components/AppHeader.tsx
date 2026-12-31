@@ -7,11 +7,11 @@ export function AppHeader() {
   const { user, logOut } = useSession()
   const [failed, setFailed] = useState(false)
   return (
-    <header className="mx-auto flex w-full max-w-4xl items-center gap-4 px-6 py-5">
+    <header className="mx-auto flex w-full max-w-6xl items-center gap-4 px-6 py-5">
       <Link to="/projects" className="mr-auto font-display text-2xl font-semibold">
         FINGO
       </Link>
-      <p className="hidden truncate text-sm text-ink-soft sm:block">{user?.email}</p>
+      <p className="hidden truncate text-sm sm:block">{user?.email}</p>
       <Button tone="quiet" onClick={() => void logOut().catch(() => setFailed(true))}>
         {failed ? 'Log out failed. Try again' : 'Log out'}
       </Button>

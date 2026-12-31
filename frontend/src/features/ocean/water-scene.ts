@@ -16,9 +16,15 @@ interface Fish {
 }
 
 const NIGHT_SECONDS = 1.8
+const BACKDROP_FRAME_MS = 30 // Just under two screen refreshes: about 30 frames a second.
 const QUALITY_STEPS = [1, 0.75, 0.55]
 
-/** Draws the sea on one canvas that stays fixed while the page scrolls past it. */
+/** Draws the sea on one canvas that stays fixed.
+ *
+ * With a layout, the page scrolls past it and dives from the surface to the seabed.
+ * Without one it is a backdrop: open water with no letters, which ignores the pointer and
+ * draws fewer, softer frames, because people work in front of it for a long time.
+ */
 export class WaterScene {
   private readonly gl: WebGLRenderingContext
   private readonly program: WebGLProgram
@@ -27,7 +33,7 @@ export class WaterScene {
   private readonly abort = new AbortController()
   private readonly resizer: ResizeObserver
   private readonly canvas: HTMLCanvasElement
-  private readonly layout: SceneLayout
+  private readonly layout: SceneLayout | null
   private readonly touch = matchMedia('(pointer: coarse)').matches
 
   private frame = 0
@@ -43,7 +49,7 @@ export class WaterScene {
   private size = { width: 1, height: 1 }
   private lineTop = 0
   private depth = 1
-  private textBox = [0, 0, 1, 1]
+  private textBox = [-2, -2, 1, 1] // Out of sight until there is text.
   private pointer = { x: 0, y: 0, seen: -100 }
   private readonly ripples = new Float32Array(RIPPLES * 4)
   private nextRipple = 0
@@ -52,7 +58,7 @@ export class WaterScene {
   private readonly fishData = new Float32Array(FISH * 4)
 
   /** Throws if WebGL is unavailable, so the caller can keep its fallback. */
-  constructor(canvas: HTMLCanvasElement, layout: SceneLayout, onLost: () => void) {
+  constructor(canvas: HTMLCanvasElement, layout: SceneLayout | null, onLost: () => void) {
     const gl = canvas.getContext('webgl', { alpha: true, antialias: false, powerPreference: 'low-power' })
     if (!gl) throw new Error('WebGL is unavailable')
     this.gl = gl
@@ -70,13 +76,15 @@ export class WaterScene {
 
     const { signal } = this.abort
     canvas.addEventListener('webglcontextlost', onLost, { signal })
-    addEventListener('pointermove', this.onPointer, { signal, passive: true })
-    addEventListener('pointerdown', this.onPointer, { signal, passive: true })
-    addEventListener('scroll', () => this.redraw(), { signal, passive: true })
+    if (layout) {
+      addEventListener('pointermove', this.onPointer, { signal, passive: true })
+      addEventListener('pointerdown', this.onPointer, { signal, passive: true })
+      addEventListener('scroll', () => this.redraw(), { signal, passive: true })
+    }
     document.addEventListener('visibilitychange', () => this.setMoving(this.moving), { signal })
 
     this.resizer = new ResizeObserver(() => this.measure())
-    this.resizer.observe(document.body)
+    this.resizer.observe(layout ? document.body : canvas)
     this.measure()
   }
 
@@ -117,6 +125,10 @@ export class WaterScene {
 
   private readonly tick = (now: number) => {
     const elapsed = now - this.last
+    if (!this.layout && elapsed < BACKDROP_FRAME_MS) {
+      this.frame = requestAnimationFrame(this.tick)
+      return
+    }
     this.last = now
     const step = Math.min(elapsed / 1000, 0.05)
     this.time += step
@@ -137,7 +149,7 @@ export class WaterScene {
   private adapt(elapsed: number) {
     // Very long gaps are the tab or the main thread, not the drawing.
     if (elapsed > 250) return
-    this.slowFrames = elapsed > 21 ? this.slowFrames + 1 : Math.max(0, this.slowFrames - 0.5)
+    this.slowFrames = elapsed > (this.layout ? 21 : 55) ? this.slowFrames + 1 : Math.max(0, this.slowFrames - 0.5)
     if (this.slowFrames > 24 && this.quality < QUALITY_STEPS.length - 1) {
       this.quality++
       this.slowFrames = 0
@@ -148,7 +160,7 @@ export class WaterScene {
   private readonly onPointer = (event: PointerEvent) => {
     const { clientX: x, clientY: y } = event
     this.pointer = { x, y, seen: this.time }
-    if (!this.moving || y < this.lineTop - scrollY) return
+    if (!this.moving || y < this.lineTop - this.scrolled) return
     const travelled = Math.hypot(x - this.lastRipple.x, y - this.lastRipple.y)
     if (event.type === 'pointermove' && travelled < 70) return
     this.lastRipple = { x, y }
@@ -159,9 +171,9 @@ export class WaterScene {
   /** The first fish heads for the pointer, or wanders. The rest keep loose places behind it. */
   private swim(step: number) {
     const { width, height } = this.size
-    const top = Math.max(this.lineTop - scrollY, 0) + 90
+    const top = Math.max(this.lineTop - this.scrolled, 0) + 90
     const roomy = Math.min(width, 1100)
-    const floor = this.lineTop + this.depth - scrollY - 220
+    const floor = this.lineTop + this.depth - this.scrolled - 220
     const followsPointer = !this.touch && this.time - this.pointer.seen < 5 && this.pointer.y > top - 40
 
     for (let i = 0; i < FISH; i++) {
@@ -181,7 +193,9 @@ export class WaterScene {
         y = this.pointer.y + 34
       } else {
         x = width / 2 + roomy * 0.46 * Math.sin(this.time * 0.22)
-        y = height * 0.88 + height * 0.05 * Math.sin(this.time * 0.37)
+        y = this.layout
+          ? height * (0.88 + 0.05 * Math.sin(this.time * 0.37))
+          : height * (0.62 + 0.26 * Math.sin(this.time * 0.17))
       }
       const pull = i ? 5 : 1.5
       fish.vx += ((x - fish.x) * pull - fish.vx * 2.6) * step
@@ -199,24 +213,30 @@ export class WaterScene {
   private measure() {
     const { canvas, gl, layout } = this
     // The page can be gone already: a last resize arrives while React is leaving it.
-    if (!layout.heading.isConnected) return
+    if (layout && !layout.heading.isConnected) return
     this.size = { width: canvas.clientWidth || 1, height: canvas.clientHeight || 1 }
-    const sharpness = Math.min(devicePixelRatio || 1, 1.5)
+    const sharpness = layout ? Math.min(devicePixelRatio || 1, 1.5) : 1 // Blurred anyway.
     this.scale = sharpness * QUALITY_STEPS[this.quality]
     canvas.width = Math.round(this.size.width * this.scale)
     canvas.height = Math.round(this.size.height * this.scale)
     gl.viewport(0, 0, canvas.width, canvas.height)
 
-    this.lineTop = layout.water.getBoundingClientRect().top + scrollY
-    this.depth = Math.max(document.documentElement.scrollHeight - this.lineTop, 1)
-    this.drawText()
+    if (layout) {
+      this.lineTop = layout.water.getBoundingClientRect().top + scrollY
+      this.depth = Math.max(document.documentElement.scrollHeight - this.lineTop, 1)
+      this.drawText(layout)
+    } else {
+      // Just below the surface, with the seabed out of sight.
+      this.lineTop = this.size.height * -0.09
+      this.depth = this.size.height * 1.5 + 600
+    }
     if (!this.fish.length) this.swim(0)
     this.redraw()
   }
 
   /** Renders the heading into a texture at exactly the place where the page has it. */
-  private drawText() {
-    const { gl, layout } = this
+  private drawText(layout: SceneLayout) {
+    const { gl } = this
     const box = layout.heading.getBoundingClientRect()
     const style = getComputedStyle(layout.heading)
     const fontSize = parseFloat(style.fontSize)
@@ -263,13 +283,17 @@ export class WaterScene {
     gl.uniform1f(this.at('uTime'), this.time)
     gl.uniform1f(this.at('uNight'), this.night * this.night * (3 - 2 * this.night))
     gl.uniform1f(this.at('uBurst'), this.moving ? this.burst : 0)
-    gl.uniform1f(this.at('uLine'), this.lineTop - scrollY)
+    gl.uniform1f(this.at('uLine'), this.lineTop - this.scrolled)
     gl.uniform1f(this.at('uDepth'), this.depth)
-    gl.uniform1f(this.at('uFloor'), this.lineTop + this.depth - scrollY - 120)
-    gl.uniform4f(this.at('uTextBox'), x, y - scrollY, w, h)
+    gl.uniform1f(this.at('uFloor'), this.lineTop + this.depth - this.scrolled - 120)
+    gl.uniform4f(this.at('uTextBox'), x, y - this.scrolled, w, h)
     gl.uniform4fv(this.at('uRipples'), this.ripples)
     gl.uniform4fv(this.at('uFish'), this.fishData)
     gl.drawArrays(gl.TRIANGLES, 0, 3)
+  }
+
+  private get scrolled() {
+    return this.layout ? scrollY : 0
   }
 
   private at(name: string) {

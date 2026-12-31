@@ -10,7 +10,7 @@ export function Button({
 }
 
 const FIELD =
-  'w-full rounded-lg border border-line bg-white px-4 py-3 text-base text-ink aria-invalid:border-coral-deep'
+  'w-full rounded-lg border border-line bg-white px-4 py-3 text-base text-ink aria-invalid:border-coral'
 
 interface FieldProps {
   label: string
@@ -47,12 +47,12 @@ export function FieldNote({ id, hint, errors }: { id: string } & Omit<FieldProps
     <div id={id} className="text-sm">
       {errors?.length ? (
         errors.map((error) => (
-          <p key={error} className="mt-1.5 text-coral-deep">
+          <p key={error} className="mt-1.5 text-coral-pale">
             {error}
           </p>
         ))
       ) : hint ? (
-        <p className="mt-1.5 text-ink-soft">{hint}</p>
+        <p className="mt-1.5 opacity-85">{hint}</p>
       ) : null}
     </div>
   )

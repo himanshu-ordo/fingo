@@ -15,6 +15,7 @@
   --color-lime: #c3e85c;
   --color-coral: #f08a78;
   --color-coral-deep: #a63a28;
+  --color-coral-pale: #ffcfc5;
 }
 
 @layer base {

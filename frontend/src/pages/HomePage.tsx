@@ -1,28 +1,21 @@
-import { useState } from 'react'
 import { Link } from 'react-router'
 import { Waterline } from '../components/Waterline'
-import { useSession } from '../features/auth/session'
+import { useKnownSession } from '../features/auth/session'
 import { AgentPill } from '../features/landing/AgentPill'
 import '../features/landing/landing.css'
 import { NightSwitch } from '../features/landing/NightSwitch'
 import { TaskStack } from '../features/landing/TaskStack'
-import { useWaterScene } from '../features/landing/useWaterScene'
+import { PauseMotion } from '../features/ocean/PauseMotion'
+import { useOceanSettings } from '../features/ocean/settings'
+import { useWaterScene } from '../features/ocean/useWaterScene'
 import { useMedia } from '../lib/media'
 
-const NIGHT_KEY = 'fingo-night'
-
 export function HomePage() {
-  const signedIn = useSession((session) => session.status === 'signed-in')
+  const signedIn = useKnownSession().status === 'signed-in'
   const reducedMotion = useMedia('(prefers-reduced-motion: reduce)')
-  const [night, setNight] = useState(() => localStorage.getItem(NIGHT_KEY) === 'yes')
-  const [paused, setPaused] = useState(false)
+  const { night, paused, set } = useOceanSettings()
   const moving = !reducedMotion && !paused
   const { canvas, heading, water, ready } = useWaterScene({ night, moving })
-
-  const changeNight = (next: boolean) => {
-    localStorage.setItem(NIGHT_KEY, next ? 'yes' : 'no')
-    setNight(next)
-  }
 
   const start = (
     <Link to={signedIn ? '/projects' : '/register'} className="sea-glass">
@@ -35,7 +28,7 @@ export function HomePage() {
       <canvas ref={canvas} aria-hidden className="landing-canvas" />
 
       <header className="absolute inset-x-0 top-0 z-20 mx-auto flex max-w-6xl items-center gap-2 px-5 py-4 sm:gap-4 sm:px-8">
-        <NightSwitch night={night} onChange={changeNight} />
+        <NightSwitch night={night} onChange={(next) => set('night', next)} />
         <nav aria-label="Main" className="ml-auto flex items-center gap-1 text-sm font-medium">
           <a href="#how" className="nav-link hidden sm:flex">
             How it works
@@ -94,15 +87,7 @@ export function HomePage() {
               What should FINGO build for you?
             </h2>
             {start}
-            {!reducedMotion && (
-              <button
-                type="button"
-                onClick={() => setPaused(!paused)}
-                className="min-h-11 rounded-full px-5 text-sm font-medium underline underline-offset-4"
-              >
-                {paused ? 'Resume motion' : 'Pause motion'}
-              </button>
-            )}
+            <PauseMotion />
           </section>
         </div>
       </main>

@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { create } from 'zustand'
 import { request, setSignedOutHandler } from '../../lib/api'
 
@@ -48,3 +49,13 @@ export const useSession = create<Session>()((set) => {
     logOut: async () => set(stateFor(await post('logout'))),
   }
 })
+
+/** Finds out who is signed in, once per visit. */
+export function useKnownSession() {
+  const session = useSession()
+  const { load } = session
+  useEffect(() => {
+    if (useSession.getState().status === 'loading') void load()
+  }, [load])
+  return session
+}

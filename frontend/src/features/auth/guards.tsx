@@ -1,28 +1,23 @@
-import { useEffect } from 'react'
 import { Navigate, Outlet, useLocation } from 'react-router'
 import { Button } from '../../components/ui'
-import { useSession } from './session'
+import { useKnownSession, useSession } from './session'
 
-/** Finds out who is signed in before showing any page. */
+/** Waits for the answer before showing a page that depends on it. */
 export function SessionGate() {
-  const { status, load } = useSession()
-
-  useEffect(() => {
-    void load()
-  }, [load])
+  const { status, load } = useKnownSession()
 
   if (status === 'loading') {
     return (
-      <p role="status" className="grid min-h-svh place-content-center text-ink-soft">
+      <p role="status" className="grid grow place-content-center">
         Loading…
       </p>
     )
   }
   if (status === 'unavailable') {
     return (
-      <main className="grid min-h-svh place-content-center justify-items-center gap-4 px-6 text-center">
+      <main className="grid grow place-content-center justify-items-center gap-4 px-6 text-center">
         <h1 className="font-display text-4xl">FINGO could not be reached</h1>
-        <p className="text-ink-soft">Check your connection, then try again.</p>
+        <p>Check your connection, then try again.</p>
         <Button onClick={() => void load()}>Try again</Button>
       </main>
     )

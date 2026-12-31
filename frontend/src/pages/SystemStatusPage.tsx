@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router'
+import { Button } from '../components/ui'
 import { getSystemStatus, runHeartbeat, type SystemStatus } from '../features/system/api'
 import { ApiError, toApiError } from '../lib/api'
 
@@ -13,18 +14,18 @@ const LABELS: Record<State, string> = {
 }
 
 const DOTS: Record<State, string> = {
-  checking: 'bg-line',
+  checking: 'bg-white/40',
   ok: 'bg-turquoise',
-  error: 'bg-coral-deep',
-  unknown: 'bg-line',
+  error: 'bg-coral',
+  unknown: 'bg-white/40',
 }
 
 function Row({ name, detail, state }: { name: string; detail: string; state: State }) {
   return (
-    <li className="flex items-center justify-between gap-6 border-t border-line py-4">
+    <li className="flex items-center justify-between gap-6 py-4 not-first:border-t not-first:border-white/20">
       <div>
         <p className="font-medium">{name}</p>
-        <p className="text-sm text-ink-soft">{detail}</p>
+        <p className="text-sm opacity-85">{detail}</p>
       </div>
       <p className="flex shrink-0 items-center gap-2 text-sm">
         <span aria-hidden className={`size-2.5 rounded-full ${DOTS[state]}`} />
@@ -84,17 +85,17 @@ export function SystemStatusPage() {
     checking ? 'checking' : (status?.components[name] ?? 'unknown')
 
   return (
-    <main className="mx-auto max-w-xl px-6 py-16">
+    <main className="mx-auto w-full max-w-xl px-6 py-16">
       <Link to="/" className="font-display text-2xl">
         FINGO
       </Link>
       <h1 className="mt-10 font-display text-5xl">System status</h1>
       {error && (
-        <p role="alert" className="mt-4 text-coral-deep">
+        <p role="alert" className="mt-4 text-coral-pale">
           {error}
         </p>
       )}
-      <ul className="mt-8 border-b border-line" aria-busy={checking}>
+      <ul className="panel mt-8 px-6" aria-busy={checking}>
         <Row
           name="API"
           detail="Django"
@@ -109,14 +110,9 @@ export function SystemStatusPage() {
         />
         <Row name="Execution service" detail="FastAPI, internal" state={stateOf('execution')} />
       </ul>
-      <button
-        type="button"
-        onClick={recheck}
-        disabled={checking}
-        className="mt-8 cursor-pointer rounded-full bg-teal px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-ink disabled:cursor-default disabled:opacity-60"
-      >
+      <Button onClick={recheck} disabled={checking} className="mt-8">
         {checking ? 'Checking…' : 'Check again'}
-      </button>
+      </Button>
     </main>
   )
 }

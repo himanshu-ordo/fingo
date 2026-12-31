@@ -1,0 +1,61 @@
+.ocean {
+  --shade: 3 38 62;
+  color: white;
+
+  &[data-night='true'] {
+    --shade: 8 10 44;
+  }
+
+  & :focus-visible {
+    outline-color: var(--color-lime);
+  }
+
+  & dialog :focus-visible {
+    outline-color: var(--color-teal);
+  }
+}
+
+.ocean-back {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  /* What shows until the scene is drawn, and without WebGL. */
+  background: linear-gradient(#0c6d8f, #07405f);
+
+  [data-night='true'] & {
+    background: linear-gradient(#1b2a72, #0a0d2e);
+  }
+
+  & canvas {
+    /* Larger than the window, so the blur has no pale edges. */
+    position: absolute;
+    inset: -24px;
+    width: calc(100% + 48px);
+    height: calc(100% + 48px);
+    filter: blur(2px);
+    opacity: 0;
+    transition: opacity 0.6s;
+
+    [data-drawn='true'] & {
+      opacity: 1;
+    }
+  }
+
+  /* Keeps white text readable over the bright surface. */
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(rgb(var(--shade) / 0.46), rgb(var(--shade) / 0.22) 40%);
+  }
+}
+
+.panel {
+  border-radius: 1rem;
+  background: rgb(var(--shade) / 0.62);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.35),
+    inset 0 0 0 1px rgb(255 255 255 / 0.14),
+    0 14px 30px -14px rgb(2 28 46 / 0.6);
+}

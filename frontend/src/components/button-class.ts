@@ -1,9 +1,9 @@
 export type Tone = keyof typeof TONES
 
 const TONES = {
-  primary: 'bg-teal text-white hover:bg-ink',
-  quiet: 'text-ink hover:bg-ink/8',
-  light: 'bg-white text-ink hover:bg-paper',
+  primary: 'bg-white text-ink hover:bg-paper',
+  // Takes its colour from what is around it: white on water, dark in a dialog.
+  quiet: 'hover:bg-current/10',
   danger: 'bg-coral-deep text-white hover:bg-[#842c1d]',
 }
 

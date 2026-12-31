@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { AppHeader } from '../components/AppHeader'
 import { Button, Problem } from '../components/ui'
-import { Waterline } from '../components/Waterline'
 import { deleteProject, formatDate, getProject, type Project } from '../features/projects/api'
 import { ApiError, toFormErrors } from '../lib/api'
 
@@ -72,48 +71,33 @@ export function ProjectPage() {
   }, [id])
 
   return (
-    <div className="flex min-h-svh flex-col">
+    <>
       <AppHeader />
-      <main className="flex grow flex-col">
-        <div className="mx-auto w-full max-w-4xl px-6 pt-4 pb-14">
-          <Link to="/projects" className="text-sm font-medium text-teal underline underline-offset-4">
-            All projects
-          </Link>
-          {error ? (
-            <h1 className="mt-6 font-display text-4xl font-medium">
-              {error.status === 404 ? 'This project does not exist' : error.message}
-            </h1>
-          ) : !project ? (
-            <p role="status" className="mt-6">
-              Loading project…
-            </p>
-          ) : (
+      <main className="mx-auto w-full max-w-6xl px-6 pt-2 pb-16">
+        <Link to="/projects" className="text-sm font-medium underline underline-offset-4">
+          All projects
+        </Link>
+        {error ? (
+          <h1 className="mt-6 font-display text-4xl font-medium">
+            {error.status === 404 ? 'This project does not exist' : error.message}
+          </h1>
+        ) : !project ? (
+          <p role="status" className="mt-6">
+            Loading project…
+          </p>
+        ) : (
+          <>
             <div className="mt-6 flex flex-wrap items-start justify-between gap-4">
               <div className="min-w-0">
-                <h1 className="font-display text-5xl leading-tight font-medium wrap-anywhere">
-                  {project.name}
-                </h1>
-                <p className="mt-1 text-sm text-ink-soft">Created {formatDate(project.created_at)}</p>
+                <h1 className="font-display text-5xl leading-tight font-medium wrap-anywhere">{project.name}</h1>
+                <p className="mt-1 text-sm">Created {formatDate(project.created_at)}</p>
               </div>
               <DeleteProject project={project} />
             </div>
-          )}
-        </div>
-        <Waterline />
-        <section className="water grow">
-          {project && (
-            <div className="mx-auto w-full max-w-4xl px-6 pt-10 pb-20">
-              <h2 className="font-display text-3xl font-medium">Goal</h2>
-              <p className="mt-3 max-w-prose leading-relaxed whitespace-pre-wrap wrap-anywhere">
-                {project.goal}
-              </p>
-              <p className="mt-10 max-w-prose text-white/80">
-                FINGO has saved this goal but cannot build it yet. Building websites is still in development.
-              </p>
-            </div>
-          )}
-        </section>
+            <p className="mt-6 max-w-prose leading-relaxed whitespace-pre-wrap wrap-anywhere">{project.goal}</p>
+          </>
+        )}
       </main>
-    </div>
+    </>
   )
 }
