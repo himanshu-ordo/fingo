@@ -19,6 +19,6 @@ ENV PATH=/app/.venv/bin:$PATH FRONTEND_DIST=/frontend
 # Placeholders for this one command only. Real values come from the host.
 RUN SECRET_KEY=build DATABASE_URL=postgresql://build REDIS_URL=redis://build \
     python manage.py collectstatic --noinput
-RUN useradd --system fingo
+RUN useradd --system --create-home fingo
 USER fingo
 CMD ["sh", "-c", "exec gunicorn config.wsgi --bind [::]:${PORT:-8000} --workers 1 --threads 8 --access-logfile -"]
