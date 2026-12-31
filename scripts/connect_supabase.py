@@ -28,10 +28,10 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON TABLES FROM anon, authen
 ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON SEQUENCES FROM anon, authenticated;
 """
 EXPOSED = """
-SELECT count(*) FROM pg_tables WHERE schemaname = 'public' AND (
-    has_table_privilege('anon', format('public.%I', tablename), 'SELECT, INSERT, UPDATE, DELETE')
-    OR has_table_privilege(
-        'authenticated', format('public.%I', tablename), 'SELECT, INSERT, UPDATE, DELETE'))
+SELECT count(*) FROM pg_class
+WHERE relnamespace = 'public'::regnamespace AND relkind IN ('r', 'p', 'v', 'm') AND (
+    has_table_privilege('anon', oid, 'SELECT, INSERT, UPDATE, DELETE')
+    OR has_table_privilege('authenticated', oid, 'SELECT, INSERT, UPDATE, DELETE'))
 """
 
 
