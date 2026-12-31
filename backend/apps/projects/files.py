@@ -4,8 +4,9 @@ Each change locks the project, so checks such as "is this path free" stay true u
 is saved, even when two requests arrive together.
 """
 
+import hashlib
 import logging
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import asdict, dataclass
 from typing import Any
 from uuid import UUID
@@ -189,11 +190,22 @@ def delete_project(project: Project) -> None:
         )
         keys = [key for key, _ in keys]
         keys += [key for run in project.test_runs.all() for key in run.pictures]
+        keys += [one.storage_key for one in project.exports.all() if one.storage_key]
         project_id = str(project.pk)
         project.delete()
         delete_from_storage(keys)
         if settings.EXECUTION_SERVICE_URL:
             jobs.enqueue("preview.close", {"project_id": project_id})
+
+
+def fingerprint(project: Project) -> str:
+    """Different as soon as any file is."""
+    return fingerprint_of(project.files.only("path", "version"))
+
+
+def fingerprint_of(rows: Iterable[ProjectFile]) -> str:
+    lines = sorted(f"{row.path} {row.pk} {row.version}" for row in rows)
+    return hashlib.sha256("\n".join(lines).encode()).hexdigest()
 
 
 def release(project: Project, keys: Sequence[str]) -> None:

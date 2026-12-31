@@ -16,7 +16,9 @@ from prompt import ask_secret
 URL = "https://wvruhqncgqiejyoowynf.supabase.co"
 BACKEND = Path(__file__).resolve().parent.parent / "backend"
 BUCKETS = {"fingo-assets": BACKEND / ".env.storage", "fingo-assets-dev": BACKEND / ".env"}
-MAX_BYTES = 20 * 1024 * 1024  # The same limit as MAX_ASSET_BYTES in apps/projects/paths.py.
+# The most that Supabase takes on its free plan, and MAX_ZIP_BYTES in apps/exports/export.py.
+# For uploads, FINGO itself has a lower limit.
+MAX_BYTES = 50 * 1024 * 1024
 
 
 def check(response: httpx.Response) -> httpx.Response:

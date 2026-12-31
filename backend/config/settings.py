@@ -38,6 +38,7 @@ INSTALLED_APPS = [
     "apps.accounts",
     "apps.ai",
     "apps.core",
+    "apps.exports",
     "apps.jobs",
     "apps.projects",
     "apps.testing",
@@ -129,6 +130,7 @@ REST_FRAMEWORK = {
         # Per user. All users share Google's daily limit: 20 requests per model on the free plan.
         "ai_generate": "1000/day" if DEBUG else "10/day",
         "job_create": "60/min",
+        "export": "1000/hour" if DEBUG else "60/hour",
         "file_write": "240/min",
         "preview": "120/min",
         # Each one keeps a browser busy, and there is only one.

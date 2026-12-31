@@ -75,8 +75,8 @@ export function HomePage() {
                 FINGO reads your goal, plans the site, writes the files and checks the result.
               </p>
               <p className="mt-4 max-w-md leading-relaxed">
-                This is a demo of one task. FINGO is in early development: today it writes, changes and shows your
-                website. Download comes next.
+                This is a demo of one task. FINGO is in early development: today it writes, changes and tests your
+                website, and packs it as a ZIP file.
               </p>
             </div>
             <TaskStack paused={!moving && !reducedMotion} />

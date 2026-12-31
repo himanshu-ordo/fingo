@@ -20,16 +20,21 @@ class StorageError(Exception):
     """Storage could not be reached or refused the request."""
 
 
-def _request(method: str, path: str, *, timeout: float = 15, **options: Any) -> httpx.Response:
+def _address(path: str) -> tuple[str, dict[str, str]]:
     if not settings.SUPABASE_URL:
         raise StorageError("SUPABASE_URL is not set.")
     key = settings.SUPABASE_SECRET_KEY
-    headers = {"apikey": key, "Authorization": f"Bearer {key}", **options.pop("headers", {})}
+    url = f"{settings.SUPABASE_URL.rstrip('/')}/storage/v1{path}"
+    return url, {"apikey": key, "Authorization": f"Bearer {key}"}
+
+
+def _request(method: str, path: str, *, timeout: float = 15, **options: Any) -> httpx.Response:
+    url, headers = _address(path)
     try:
         response = httpx.request(
             method,
-            f"{settings.SUPABASE_URL.rstrip('/')}/storage/v1{path}",
-            headers=headers,
+            url,
+            headers=headers | options.pop("headers", {}),
             timeout=timeout,
             **options,
         )
@@ -70,11 +75,25 @@ def delete(keys: Sequence[str]) -> None:
         _request("DELETE", f"/object/{_bucket()}", json={"prefixes": list(keys)})
 
 
-def link(key: str) -> str:
-    """A link that anyone can open for the next few minutes."""
+def download(key: str, target: IO[bytes]) -> None:
+    """Write a stored file to `target` in chunks, so a large one is never fully in memory."""
+    url, headers = _address(f"/object/authenticated/{_bucket()}/{quote(key)}")
+    try:
+        with httpx.stream("GET", url, headers=headers, timeout=60) as response:
+            response.raise_for_status()
+            for chunk in response.iter_bytes(64 * 1024):
+                target.write(chunk)
+    except httpx.HTTPError as exc:
+        raise StorageError(f"GET {key}: {exc!r}") from exc
+
+
+def link(key: str, seconds: int = LINK_SECONDS, *, download: str = "") -> str:
+    """A link that anyone can open for the next few minutes. With a file name in `download`,
+    browsers save the file under that name instead of showing it."""
     path = f"/object/sign/{_bucket()}/{quote(key)}"
-    signed = _request("POST", path, json={"expiresIn": LINK_SECONDS}).json()["signedURL"]
-    return f"{settings.SUPABASE_URL.rstrip('/')}/storage/v1{signed}"
+    signed = _request("POST", path, json={"expiresIn": seconds}).json()["signedURL"]
+    as_file = f"&download={quote(download)}" if download else ""
+    return f"{settings.SUPABASE_URL.rstrip('/')}/storage/v1{signed}{as_file}"
 
 
 def links(keys: Sequence[str], seconds: int) -> dict[str, str]:

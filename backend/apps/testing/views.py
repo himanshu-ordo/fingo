@@ -11,6 +11,7 @@ from apps.core import storage
 from apps.core.api import ServiceUnavailable, success
 from apps.core.throttling import UserThrottle
 from apps.jobs.views import idempotency_key, job_data
+from apps.projects import files
 from apps.projects.models import Project
 from apps.projects.views import ProjectFilesView
 from apps.testing import pipeline
@@ -70,6 +71,6 @@ def report_data(project: Project, run: TestRun) -> dict[str, Any]:
     return {
         **run.report,
         "pages": pages,
-        "outdated": run.fingerprint != pipeline.fingerprint(project),
+        "outdated": run.fingerprint != files.fingerprint(project),
         "created_at": run.created_at,
     }

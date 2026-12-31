@@ -5,7 +5,6 @@ The browser runs in the execution service, never here.
 
 import base64
 import binascii
-import hashlib
 import io
 import logging
 import posixpath
@@ -59,7 +58,7 @@ def run(job: Job) -> dict[str, Any]:
         raise GONE
     project = test.project
     jobs.report(job, _progress("files", "Reading the files"))
-    tested = fingerprint(project)
+    tested = files.fingerprint(project)
     texts = dict(project.files.values_list("path", "content"))
     problems = [
         {**one, "check": "files", "level": "problem", "page": None} for one in find_problems(texts)
@@ -92,11 +91,6 @@ def run(job: Job) -> dict[str, Any]:
     }
     _save(test, report, tested)
     return {"passed": report["passed"]}
-
-
-def fingerprint(project: Project) -> str:
-    rows = project.files.order_by("path").values_list("path", "pk", "version")
-    return hashlib.sha256("\n".join(f"{p} {pk} {v}" for p, pk, v in rows).encode()).hexdigest()
 
 
 def _progress(stage: str, line: str) -> dict[str, Any]:

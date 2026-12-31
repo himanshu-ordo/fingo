@@ -4,6 +4,7 @@ import { AppHeader } from '../components/AppHeader'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { BuildPanel } from '../features/build/BuildPanel'
 import { useBuild } from '../features/build/useBuild'
+import { DownloadPanel } from '../features/download/DownloadPanel'
 import type { ProjectFile } from '../features/files/api'
 import { FilesPanel } from '../features/files/FilesPanel'
 import { deleteProject, formatDate, getProject, type Project } from '../features/projects/api'
@@ -110,6 +111,7 @@ function Workspace({ projectId }: { projectId: string }) {
           }
         />
       )}
+      {files && files.length > 0 && <DownloadPanel projectId={projectId} unsaved={unsaved} />}
       <FilesPanel
         projectId={projectId}
         locked={working}

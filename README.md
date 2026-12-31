@@ -4,7 +4,7 @@ Give it a goal. FINGO gets it done.
 
 An agent that builds and changes a website from a description. V1 produces plain HTML, CSS and JavaScript projects.
 
-**Status:** Phases 1 to 8 of 10 are done: setup, accounts and projects, project files, background jobs, AI generation, the code editor with versions, the preview, and tests in a real browser. FINGO can build a website, change it, show it and test it, but it cannot pack it as a ZIP yet.
+**Status:** Phases 1 to 9 of 10 are done: setup, accounts and projects, project files, background jobs, AI generation, the code editor with versions, the preview, tests in a real browser, and the ZIP download. FINGO can build a website, change it, show it, test it and pack it. The final hardening is still to come.
 
 ## Run it locally
 
@@ -61,6 +61,8 @@ Successful responses are `{"data": ...}`. Failures are `{"error": {"code", "mess
 | `POST /api/v1/projects/{id}/snapshots/{snapshot_id}/restore` | Go back to a version |
 | `POST /api/v1/projects/{id}/preview` | Start the preview, or update it. Answers with its address |
 | `GET`, `POST /api/v1/projects/{id}/tests` | The latest test and report, or start a test. Answers 202 with a job |
+| `POST /api/v1/projects/{id}/exports` | Pack the files as a ZIP. Answers 202 with a job, which is done already if nothing changed |
+| `GET /api/v1/projects/{id}/exports/{export_id}/link` | A download link that works for one minute |
 | `GET /api/v1/jobs/{id}` | Status, progress, result or error of a job you started |
 | `GET /api/v1/system/status` | Also checks the execution service |
 | `POST /api/v1/system/heartbeats` | Queue a test job for the worker |
@@ -76,7 +78,7 @@ Building and changing a website are background jobs in [backend/apps/ai/generate
 
 1. `PromptBuilder` turns the goal and the list of uploaded files into a prompt. For a change, it adds the request and the text of all files (150,000 characters at most).
 2. The provider streams back JSON with a summary, a plan and files. For a change, these are only the files that are new or different. The project page shows what is being written.
-3. `read_site` or `read_change` refuses the whole answer if anything in it is unsafe or incomplete: paths, file types, sizes, a missing `index.html`, a page or stylesheet that stops halfway, or a comment such as "rest of the styles stay the same" in place of code. Then the same check as "Check files" looks for broken links.
+3. `read_site` or `read_change` refuses the whole answer if anything in it is unsafe or incomplete: paths, file types, sizes, a missing `index.html`, a page or stylesheet that stops halfway, or a comment such as "rest of the styles stay the same" in place of code. Then the same check as in a test looks for broken links.
 4. If something is wrong, the AI gets one chance to repair it.
 5. All files are saved in one transaction, together with a version from before and one from after, or nothing is saved. If someone changed one of these files in the meantime, their work stays and the AI's is dropped. Generated code is only stored here, never run.
 
@@ -137,6 +139,16 @@ Here generated code does run on our side, so the browser is on its own:
 - [execution/tester/proxy.py](execution/tester/proxy.py) is its only way out. It connects to public addresses on port 443 only, so a page cannot reach the database, Redis or any other internal address.
 - Every page has a time and memory limit, and what comes back is checked before it is saved.
 - Chromium's own sandbox is on where the host allows it. The log says "The browser's own sandbox is on" or "off" at the start.
+
+## Download
+
+"Download ZIP" is a background job in [backend/apps/exports/export.py](backend/apps/exports/export.py). It packs the saved files byte for byte, opens the finished archive again and compares it with the project, and only then stores it in Supabase Storage. An archive that is damaged or incomplete is never offered.
+
+- Images and videos go from storage to disk to the archive in small parts, so large ones do not fill the memory.
+- A project keeps its latest archive. If nothing changed since, the next download uses it again.
+- The link needs a sign-in to get, and works for one minute.
+- A download can have 50 MB at most, which is the limit of Supabase's free plan.
+- Links that start with `/` and script modules do not work when a page is opened from a folder. The project page says so when a website has them.
 
 ## Supabase
 

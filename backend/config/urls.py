@@ -12,6 +12,7 @@ urlpatterns = [
     path("api/v1/", include("apps.jobs.urls")),
     path("api/v1/", include("apps.ai.urls")),
     path("api/v1/", include("apps.testing.urls")),
+    path("api/v1/", include("apps.exports.urls")),
 ]
 
 if settings.FRONTEND_DIST:
