@@ -36,6 +36,7 @@ services:
   app:
     <<: *backend
     depends_on: { migrate: { condition: service_completed_successfully } }
+    environment: { <<: *environment, DB_POOL_IDLE_SECONDS: 15 }
     mem_limit: 1g
     healthcheck:
       test: [CMD, python, -c, "import urllib.request as u; u.urlopen(u.Request('http://127.0.0.1:8000/api/v1/health/ready', headers={'Host': 'localhost'}))"]

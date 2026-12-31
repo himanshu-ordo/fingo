@@ -65,6 +65,10 @@ _db = DATABASES["default"]
 _db["CONN_MAX_AGE"] = env.int("DB_CONN_MAX_AGE", default=60)
 _db["CONN_HEALTH_CHECKS"] = True
 _db.setdefault("OPTIONS", {}).setdefault("connect_timeout", 5)
+if _pool_idle := env.int("DB_POOL_IDLE_SECONDS", default=0):
+    # Requests share connections, and one that is unused for so long is closed.
+    _db["CONN_MAX_AGE"] = 0
+    _db["OPTIONS"]["pool"] = {"min_size": 0, "max_size": 8, "max_idle": _pool_idle, "timeout": 5}
 if not DEBUG:
     _db["OPTIONS"].setdefault("sslmode", "require")
 if str(_db.get("PORT")) == "6543":

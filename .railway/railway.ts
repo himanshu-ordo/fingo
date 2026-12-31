@@ -29,7 +29,8 @@ export default defineRailway(() => {
       SECRET_KEY: { generator: '${{secret(64)}}', isSealed: true },
       DATABASE_URL: preserve(), // Set once by hand from backend/.env.supabase.
       REDIS_URL: queue.env.REDIS_URL,
-      DB_CONN_MAX_AGE: '0', // An open connection would stop the free plan from sleeping.
+      // Shared connections, closed when unused, because an open one would keep the app awake.
+      DB_POOL_IDLE_SECONDS: '15',
       ...storage,
       ...ai,
       SUPABASE_SECRET_KEY: preserve(), // Set once by hand from backend/.env.storage.
