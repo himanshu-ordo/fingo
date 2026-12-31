@@ -8,7 +8,6 @@ test('register, create a project, sign out and in, delete it', async ({ page, br
 
   await page.getByRole('button', { name: 'Create project' }).click()
   await expect(page.getByText('Describe what you want to build.')).toBeVisible()
-  await expect(page.getByText('Give the project a name.')).toBeVisible()
 
   await createProject(page)
   const address = page.url()
@@ -32,4 +31,23 @@ test('register, create a project, sign out and in, delete it', async ({ page, br
   await page.getByRole('button', { name: 'Delete project' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Delete project' }).click()
   await expect(page.getByText('No projects yet')).toBeVisible()
+})
+
+test('the prompt bar grows with its text, and Enter sends it', async ({ page }) => {
+  await register(page)
+  const prompt = page.getByLabel('What do you want to build?')
+  const height = async () => (await prompt.boundingBox())!.height
+  const oneLine = await height()
+  await prompt.pressSequentially('Build me a tide table')
+  expect(await height()).toBe(oneLine)
+  await prompt.press('Shift+Enter')
+  await prompt.pressSequentially('with a clock')
+  expect(await height()).toBeGreaterThan(oneLine)
+  await prompt.fill('word '.repeat(700))
+  expect(await height()).toBeLessThan(oneLine * 5)
+
+  // Without a name of its own, the project is called after what was asked for.
+  await prompt.fill('Build me a tide table, with a clock')
+  await prompt.press('Enter')
+  await expect(page.getByRole('heading', { name: 'Tide table' })).toBeVisible()
 })

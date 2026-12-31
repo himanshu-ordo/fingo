@@ -1,0 +1,105 @@
+/* A chat bar of dark glass. While it has the focus, a small lamp rides along its lower edge,
+   under the cursor, and lights the words from below. `--x` is where the cursor is. */
+.prompt-bar {
+  --x: 2rem;
+  position: relative;
+  border-radius: 1.875rem;
+  background: rgb(var(--shade) / 0.72);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.35),
+    inset 0 0 0 1px rgb(255 255 255 / 0.2),
+    0 14px 30px -14px rgb(2 28 46 / 0.6);
+
+  &:has([aria-invalid='true']) {
+    box-shadow: inset 0 0 0 2px var(--color-coral);
+  }
+
+  &:has(textarea:focus-visible) {
+    outline: 1px solid rgb(143 233 255 / 0.85);
+    outline-offset: 0;
+  }
+
+  & textarea:focus-visible {
+    outline: none;
+  }
+}
+
+/* The hidden copy of the text gives the bar its height, up to the limit, and finds the cursor. */
+.prompt-text {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  max-height: 14rem;
+
+  & > * {
+    grid-area: 1 / 1;
+    min-width: 0;
+    padding: 1.125rem 0 1.125rem 1.5rem;
+    font-size: 1.0625rem;
+    line-height: 1.5rem;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  & > textarea {
+    display: block;
+    width: 100%;
+    height: 100%;
+    resize: none;
+    background: none;
+    scrollbar-width: thin;
+    scrollbar-color: rgb(255 255 255 / 0.4) transparent;
+  }
+
+  & > div {
+    visibility: hidden;
+    overflow: hidden;
+  }
+}
+
+.prompt-light,
+.prompt-lamp {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateX(var(--x));
+  transition:
+    transform 0.16s ease-out,
+    opacity 0.35s;
+
+  .prompt-bar:has(textarea:focus) & {
+    opacity: 1;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+
+.prompt-light::before {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: -13rem;
+  width: 26rem;
+  height: 8rem;
+  background: radial-gradient(ellipse 50% 100% at 50% 100%, rgb(120 226 232 / 0.5), rgb(120 226 232 / 0.14) 50%, transparent);
+  mask: conic-gradient(from -78deg at 50% 100%, transparent, #000 34deg 122deg, transparent 156deg);
+}
+
+.prompt-lamp::before {
+  content: '';
+  position: absolute;
+  bottom: -4px;
+  left: -14px;
+  width: 28px;
+  height: 9px;
+  border-radius: 5px;
+  background:
+    radial-gradient(circle at 7px 50%, var(--color-lime) 1.5px, transparent 2.2px),
+    linear-gradient(#2b8f97, #0b4f59);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.5),
+    0 -1px 8px rgb(143 233 255 / 0.7);
+}

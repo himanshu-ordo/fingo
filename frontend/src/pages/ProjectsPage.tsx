@@ -1,8 +1,10 @@
 import { useEffect, useId, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { AppHeader } from '../components/AppHeader'
-import { Button, Field, FieldNote, Problem } from '../components/ui'
+import { Button, FieldNote, Problem } from '../components/ui'
 import { createProject, formatDate, listProjects, type Project } from '../features/projects/api'
+import { nameFrom } from '../features/projects/name'
+import { PromptBar } from '../features/projects/PromptBar'
 import { toFormErrors, type Page } from '../lib/api'
 
 function NewProject() {
@@ -17,7 +19,7 @@ function NewProject() {
     event.preventDefault()
     setBusy(true)
     try {
-      const project = await createProject({ name, goal })
+      const project = await createProject({ name: name.trim() || nameFrom(goal) || 'New website', goal })
       await navigate(`/projects/${project.id}`)
     } catch (cause) {
       setErrors(toFormErrors(cause))
@@ -26,35 +28,41 @@ function NewProject() {
   }
 
   return (
-    <form onSubmit={(event) => void submit(event)} noValidate>
-      <h1>
+    <form onSubmit={(event) => void submit(event)} noValidate className="mx-auto max-w-3xl pt-4 sm:pt-10">
+      <h1 className="text-center">
         <label htmlFor={goalId} className="font-display text-4xl font-medium sm:text-5xl">
           What do you want to build?
         </label>
       </h1>
-      <textarea
-        id={goalId}
-        rows={3}
-        maxLength={4000}
-        value={goal}
-        onChange={(event) => setGoal(event.target.value)}
-        placeholder="A one-page site for my bakery, with a menu, opening hours and a map"
-        aria-invalid={Boolean(errors.fields.goal)}
-        aria-describedby={`${goalId}-note`}
-        className="mt-5 block w-full resize-y rounded-lg border border-line bg-white px-5 py-4 text-lg placeholder:text-ink-soft text-ink aria-invalid:border-coral"
-      />
-      <FieldNote id={`${goalId}-note`} errors={errors.fields.goal} />
-      <div className="mt-4 grid items-start gap-4 sm:grid-cols-[1fr_auto]">
-        <Field
-          label="Project name"
-          maxLength={80}
-          value={name}
-          onChange={(event) => setName(event.target.value)}
-          errors={errors.fields.name}
+      <div className="mt-6">
+        <PromptBar
+          id={goalId}
+          value={goal}
+          onChange={setGoal}
+          placeholder="A one-page site for my bakery"
+          action={busy ? 'Creating project…' : 'Create project'}
+          busy={busy}
+          invalid={Boolean(errors.fields.goal)}
         />
-        <Button type="submit" disabled={busy} className="sm:mt-7">
-          {busy ? 'Creating project…' : 'Create project'}
-        </Button>
+      </div>
+      <div className="px-6">
+        <FieldNote id={`${goalId}-note`} errors={errors.fields.goal} />
+        <div className="mt-2 flex items-center gap-3 text-sm">
+          <label htmlFor={`${goalId}-name`} className="shrink-0">
+            Project name
+          </label>
+          <input
+            id={`${goalId}-name`}
+            maxLength={80}
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            placeholder={nameFrom(goal) || 'Taken from your description'}
+            aria-invalid={Boolean(errors.fields.name)}
+            aria-describedby={`${goalId}-name-note`}
+            className="min-h-11 min-w-0 flex-1 truncate bg-transparent text-base placeholder:text-white/80 sm:text-sm"
+          />
+        </div>
+        <FieldNote id={`${goalId}-name-note`} errors={errors.fields.name} />
       </div>
       {errors.form && (
         <div className="mt-4">
