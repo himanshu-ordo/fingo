@@ -31,6 +31,7 @@ export default defineRailway(() => {
       REDIS_URL: queue.env.REDIS_URL,
       // Shared connections, closed when unused, because an open one would keep the app awake.
       DB_POOL_IDLE_SECONDS: '15',
+      DB_CONN_MAX_AGE: '0', // Django requires this with shared connections.
       ...storage,
       ...ai,
       SUPABASE_SECRET_KEY: preserve(), // Set once by hand from backend/.env.storage.
