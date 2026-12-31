@@ -94,3 +94,12 @@ test('a preview that is down can be tried again', async ({ page }) => {
   await expect(preview(page).getByRole('heading')).toHaveText('Home')
   await expect(page.getByRole('alert')).toHaveCount(0)
 })
+
+test('a slow image does not hide the website', async ({ page }) => {
+  await page.route('https://slow.example/**', () => {}) // Never answers.
+  await register(page)
+  await createProject(page, 'Bakery')
+  await createFile(page, 'index.html', '<html><body><h1>Fresh bread</h1><img src="https://slow.example/a.png"></body></html>')
+  await expect(preview(page).getByRole('heading', { name: 'Fresh bread' })).toBeVisible()
+  await expect(page.getByText('Loading the preview…')).toBeHidden()
+})

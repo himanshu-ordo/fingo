@@ -90,5 +90,6 @@
     },
     true,
   )
-  addEventListener('load', () => tell('loaded', { title: document.title.slice(0, 200) }))
+  // Not `load`, which waits for every image: one slow image would hide a website that works.
+  addEventListener('DOMContentLoaded', () => tell('loaded', { title: document.title.slice(0, 200) }))
 })()
