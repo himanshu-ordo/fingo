@@ -125,7 +125,7 @@ REST_FRAMEWORK = {
         # Automated browser tests register many users from one address.
         "register_ip": "1000/hour" if DEBUG else "20/hour",
         "project_create": "1000/hour" if DEBUG else "60/hour",
-        # Per user. All users share the daily limit that Google gives FINGO.
+        # Per user. All users share Google's daily limit: 20 requests per model on the free plan.
         "ai_generate": "1000/day" if DEBUG else "10/day",
         "job_create": "60/min",
         "file_write": "240/min",

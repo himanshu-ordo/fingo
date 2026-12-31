@@ -7,7 +7,7 @@ from apps.projects.models import Project
 
 
 class Generation(models.Model):
-    """One time that the AI built a website, and what it took."""
+    """One time that the AI built or changed a website, and what it took."""
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     project = models.ForeignKey(
@@ -17,6 +17,9 @@ class Generation(models.Model):
         db_index=False,  # Covered by the index below.
     )
     job = models.OneToOneField(Job, on_delete=models.CASCADE, related_name="generation")
+    instruction = models.TextField(
+        max_length=2000, blank=True, help_text="What to change. Empty if it built a new website."
+    )
     provider = models.CharField(max_length=30, blank=True)
     model = models.CharField(max_length=100, blank=True)
     requests = models.PositiveSmallIntegerField(default=0)

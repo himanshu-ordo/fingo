@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
+import type { EditorState } from '@codemirror/state'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import { useBlocker } from 'react-router'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { Button, Field, Problem } from '../../components/ui'
@@ -16,6 +17,8 @@ import {
 } from './api'
 import { FileTree } from './FileTree'
 
+const Editor = lazy(() => import('./Editor'))
+
 /** Every message of an error in one line, for places without separate fields. */
 const allMessages = (cause: unknown) => {
   const { form, fields } = toFormErrors(cause)
@@ -30,12 +33,15 @@ interface Draft {
 
 interface Props {
   projectId: string
-  /** While FINGO writes the files, new ones would get in its way. */
-  building?: boolean
-  onFiles?: (files: ProjectFile[]) => void
+  /** FINGO is writing files, so the user should not. */
+  locked: boolean
+  /** Goes up when files were changed by something other than this panel. */
+  revision: number
+  onFiles: (files: ProjectFile[]) => void
+  onUnsaved: (unsaved: boolean) => void
 }
 
-export function FilesPanel({ projectId, building = false, onFiles }: Props) {
+export function FilesPanel({ projectId, locked, revision, onFiles, onUnsaved }: Props) {
   const [files, setFiles] = useState<ProjectFile[] | null>(null)
   const [opened, setOpened] = useState<OpenedFile | null>(null)
   // Text that is not saved yet, by file, so that switching files loses nothing.
@@ -45,25 +51,43 @@ export function FilesPanel({ projectId, building = false, onFiles }: Props) {
   const [problem, setProblem] = useState<string | null>(null)
   const picker = useRef<HTMLInputElement>(null)
   const wanted = useRef<string | null>(null)
+  const [states] = useState(() => new Map<string, EditorState>())
 
-  const refresh = useCallback(
-    () =>
-      listFiles(projectId).then(setFiles, (cause: unknown) => {
-        setProblem(`The files did not load. ${allMessages(cause)}`)
-      }),
-    [projectId],
-  )
-  useEffect(() => void refresh(), [refresh])
+  const refresh = useCallback(async () => {
+    try {
+      const next = await listFiles(projectId)
+      setFiles(next)
+      onFiles(next)
+      return next
+    } catch (cause) {
+      setProblem(`The files did not load. ${allMessages(cause)}`)
+    }
+  }, [projectId, onFiles])
+
+  const openedPath = useRef<string | null>(null)
   useEffect(() => {
-    if (files) onFiles?.(files)
-    // oxlint-disable-next-line react/exhaustive-deps
-  }, [files])
+    openedPath.current = opened?.path ?? null
+  }, [opened])
+  useEffect(() => {
+    // Going back to a version can replace a file by a new one with the same path.
+    const reload = async () => {
+      const next = await refresh()
+      const path = openedPath.current
+      if (!next || !path) return
+      const file = next.find((one) => one.path === path)
+      wanted.current = file?.id ?? null
+      const content = file ? await openFile(projectId, file.id).catch(() => null) : null
+      if (wanted.current === (file?.id ?? null)) setOpened(content)
+    }
+    void reload()
+  }, [projectId, refresh, revision])
 
   const unsaved = Object.keys(drafts).length > 0
   const draft = opened && drafts[opened.id]
   // `opened` is always the newest version seen, so an older draft means someone else saved.
   const conflict = Boolean(draft && draft.version < opened.version)
   useWarnBeforeLeaving(unsaved)
+  useEffect(() => onUnsaved(unsaved), [onUnsaved, unsaved])
 
   const open = async (id: string) => {
     wanted.current = id
@@ -94,7 +118,7 @@ export function FilesPanel({ projectId, building = false, onFiles }: Props) {
 
   /** `version` is the one being replaced: normally the draft's own. */
   const save = async (version = draft?.version) => {
-    if (!opened || !draft || !version || busy) return
+    if (!opened || !draft || !version || busy || locked) return
     const content = draft.text
     setBusy('Saving…')
     setProblem(null)
@@ -152,12 +176,12 @@ export function FilesPanel({ projectId, building = false, onFiles }: Props) {
           <Button
             tone="quiet"
             className="px-3!"
-            disabled={building}
+            disabled={locked}
             onClick={() => setForm(form === 'new' ? null : 'new')}
           >
             New file
           </Button>
-          <Button tone="quiet" className="px-3!" disabled={busy !== null} onClick={() => picker.current?.click()}>
+          <Button tone="quiet" className="px-3!" disabled={busy !== null || locked} onClick={() => picker.current?.click()}>
             Upload
           </Button>
           <input ref={picker} type="file" multiple hidden aria-label="Upload files" onChange={(e) => void upload(e)} />
@@ -165,7 +189,7 @@ export function FilesPanel({ projectId, building = false, onFiles }: Props) {
         {!files ? (
           !problem && <p className="px-3 text-sm">Loading files…</p>
         ) : files.length === 0 ? (
-          <p className="px-3 text-sm">{building ? 'FINGO is writing the files.' : 'No files yet.'}</p>
+          <p className="px-3 text-sm">{locked ? 'FINGO is writing the files.' : 'No files yet.'}</p>
         ) : (
           <FileTree
             files={files}
@@ -181,7 +205,7 @@ export function FilesPanel({ projectId, building = false, onFiles }: Props) {
           {busy}
         </p>
         {problem && <Problem>{problem}</Problem>}
-        {form === 'new' && !building ? (
+        {form === 'new' && !locked ? (
           <PathForm
             key="new"
             label="File path"
@@ -200,7 +224,7 @@ export function FilesPanel({ projectId, building = false, onFiles }: Props) {
           <p className="m-auto max-w-xs text-center">Choose a file to see it here, or create a new one.</p>
         ) : (
           <>
-            {form === 'rename' ? (
+            {form === 'rename' && !locked ? (
               <PathForm
                 key={opened.id}
                 label="New path"
@@ -223,22 +247,24 @@ export function FilesPanel({ projectId, building = false, onFiles }: Props) {
                 <h3 className="mr-auto min-w-0 font-mono text-sm wrap-anywhere">
                   {opened.path} <span className="opacity-85">({formatSize(opened.size)})</span>
                 </h3>
-                <Button tone="quiet" onClick={() => setForm('rename')}>
+                <Button tone="quiet" disabled={locked} onClick={() => setForm('rename')}>
                   Rename
                 </Button>
                 <ConfirmDialog
                   action="Delete file"
+                  disabled={locked}
                   busy="Deleting…"
                   keep="Keep file"
                   title={`Delete ${opened.path}?`}
                   onConfirm={remove}
                 >
-                  You cannot undo this.
+                  You only get it back by going back to a version that has it.
                 </ConfirmDialog>
                 {opened.kind === 'text' && (
                   <Button
-                    disabled={!draft || busy !== null || conflict}
-                    onClick={() => void save()}>
+                    disabled={!draft || busy !== null || conflict || locked}
+                    onClick={() => void save()}
+                  >
                     Save
                   </Button>
                 )}
@@ -250,7 +276,7 @@ export function FilesPanel({ projectId, building = false, onFiles }: Props) {
                 <div className="mt-2 flex flex-wrap gap-x-5">
                   <button
                     type="button"
-                    disabled={busy !== null}
+                    disabled={busy !== null || locked}
                     className="min-h-8 font-medium underline"
                     onClick={() => void save(opened.version)}
                   >
@@ -263,21 +289,30 @@ export function FilesPanel({ projectId, building = false, onFiles }: Props) {
               </div>
             )}
             {opened.kind === 'text' ? (
-              <textarea
-                key={opened.id}
-                aria-label={`Text of ${opened.path}`}
-                spellCheck={false}
-                autoCapitalize="off"
-                value={draft?.text ?? opened.content ?? ''}
-                onChange={(event) => edit(event.target.value)}
+              <div
+                className="flex grow flex-col gap-2"
                 onKeyDown={(event) => {
                   if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') {
                     event.preventDefault()
-                    if (!conflict) void save()
+                    if (!conflict && !locked) void save()
                   }
                 }}
-                className="min-h-80 grow resize-y rounded-lg bg-white p-4 font-mono text-sm leading-relaxed text-ink"
-              />
+              >
+                <Suspense fallback={<p className="m-auto text-sm">Loading the editor…</p>}>
+                  <Editor
+                    key={opened.id}
+                    id={opened.id}
+                    path={opened.path}
+                    value={draft?.text ?? opened.content ?? ''}
+                    readOnly={locked}
+                    onChange={edit}
+                    states={states}
+                  />
+                </Suspense>
+                <p id="editor-keys" className="text-sm opacity-85">
+                  Tab indents. To leave the editor with the keyboard, press Escape and then Tab.
+                </p>
+              </div>
             ) : (
               <Asset file={opened} />
             )}

@@ -6,11 +6,13 @@ is saved, even when two requests arrive together.
 
 import logging
 from collections.abc import Sequence
+from dataclasses import asdict, dataclass
+from typing import Any
 from uuid import UUID
 
 from django.core.files.uploadedfile import UploadedFile
 from django.db import transaction
-from django.db.models import Sum
+from django.db.models import QuerySet
 from rest_framework.exceptions import ValidationError
 from rest_framework.generics import get_object_or_404
 
@@ -18,7 +20,7 @@ from apps.core import storage
 from apps.core.api import Conflict, ServiceUnavailable
 from apps.jobs import service as jobs
 from apps.projects import paths
-from apps.projects.models import Project, ProjectFile
+from apps.projects.models import Project, ProjectFile, SnapshotFile
 
 logger = logging.getLogger(__name__)
 
@@ -41,27 +43,63 @@ def create_text(project: Project, path: str, content: str) -> ProjectFile:
     return file
 
 
-def create_many(project: Project, texts: dict[str, str]) -> None:
-    """Save several text files, or none. The paths and sizes must have been checked already."""
+@dataclass(frozen=True)
+class FileState:
+    path: str
+    content_type: str
+    size: int
+    content: str = ""
+    storage_key: str = ""
+
+
+def change_many(
+    project: Project,
+    texts: dict[str, str],
+    deleted: Sequence[str],
+    seen: dict[str, tuple[UUID, int]],
+) -> None:
+    """Replace, add and delete text files, or do nothing at all.
+
+    `seen` has the ID and version of every file that the change is based on. If any file that it
+    touches is not the same any more, someone else's work would be lost, so nothing is changed.
+    """
     with transaction.atomic():
         lock(project)
-        existing = list(project.files.values_list("path", flat=True))
-        if any(paths.find_clash(path, existing) for path in texts):
-            raise ValidationError({"path": ["Some of these files already exist."]})
-        if len(existing) + len(texts) > paths.MAX_FILES:
+        current = {
+            path: (pk, version)
+            for path, pk, version in project.files.values_list("path", "pk", "version")
+        }
+        left = [path for path in current if path not in deleted]
+        if any(current.get(path) != seen.get(path) for path in [*texts, *deleted]) or any(
+            paths.find_clash(path, left) for path in texts if path not in current
+        ):
+            raise Conflict("These files were changed meanwhile.", code="version_conflict")
+        if len({*left, *texts}) > paths.MAX_FILES:
             raise ValidationError(
                 {"path": [f"A project can have {paths.MAX_FILES} files at most."]}
             )
-        ProjectFile.objects.bulk_create(
-            ProjectFile(
-                project=project,
-                path=path,
-                content=content,
-                content_type=_content_type(path),
-                size=_text_size(content),
-            )
+        states = [
+            FileState(path, _content_type(path), _text_size(content), content)
             for path, content in texts.items()
-        )
+        ]
+        write_states(project, states, deleted)
+
+
+def write_states(project: Project, states: Sequence[FileState], deleted: Sequence[str]) -> None:
+    """The project must be locked and the change must have been checked."""
+    project.files.filter(path__in=deleted).delete()
+    current = {file.path: file for file in project.files.defer("content")}
+    new = []
+    for state in states:
+        file = current.get(state.path)
+        if not file:
+            new.append(ProjectFile(project=project, **asdict(state)))
+            continue
+        for name, value in asdict(state).items():
+            setattr(file, name, value)
+        file.version += 1
+        file.save()
+    ProjectFile.objects.bulk_create(new)
 
 
 def create_from_upload(project: Project, path: str, upload: UploadedFile) -> ProjectFile:
@@ -139,15 +177,29 @@ def delete(project: Project, file_id: UUID) -> None:
         file = get_object_or_404(project.files, pk=file_id)
         file.delete()
         if file.is_asset:
-            delete_from_storage([file.storage_key])
+            release(project, [file.storage_key])
 
 
 def delete_project(project: Project) -> None:
     with transaction.atomic():
         lock(project)
-        keys = list(project.files.exclude(storage_key="").values_list("storage_key", flat=True))
+        keys = _stored(project.files.all()).union(
+            _stored(SnapshotFile.objects.filter(snapshot__project=project))
+        )
+        keys = [key for key, _ in keys]
         project.delete()
         delete_from_storage(keys)
+
+
+def release(project: Project, keys: Sequence[str]) -> None:
+    """Delete assets from storage, except those that the project or a snapshot still uses."""
+    used = {
+        *project.files.filter(storage_key__in=keys).values_list("storage_key", flat=True),
+        *SnapshotFile.objects.filter(snapshot__project=project, storage_key__in=keys).values_list(
+            "storage_key", flat=True
+        ),
+    }
+    delete_from_storage(sorted(set(keys) - used))
 
 
 def delete_from_storage(keys: Sequence[str]) -> None:
@@ -167,15 +219,22 @@ def _check_room(project: Project, path: str, asset_size: int = 0) -> None:
     if project.files.count() >= paths.MAX_FILES:
         raise ValidationError({"path": [f"A project can have {paths.MAX_FILES} files at most."]})
     if asset_size:
-        used = (
-            ProjectFile.objects.filter(project__owner=project.owner_id)
-            .exclude(storage_key="")
-            .aggregate(total=Sum("size", default=0))["total"]
+        # An asset takes room once, no matter how many versions have it.
+        stored = _stored(ProjectFile.objects.filter(project__owner=project.owner_id)).union(
+            _stored(SnapshotFile.objects.filter(snapshot__project__owner=project.owner_id))
         )
+        used = sum(size for _, size in stored)
         if used + asset_size > paths.MAX_OWNER_ASSET_BYTES:
             limit = paths.MAX_OWNER_ASSET_BYTES // (1024 * 1024)
-            message = f"Your images and videos can take {limit} MB in total. Delete some first."
+            message = (
+                f"Your images and videos can take {limit} MB in total. "
+                "Delete some first, and the versions that have them."
+            )
             raise ValidationError({"file": [message]})
+
+
+def _stored(rows: QuerySet[Any]) -> QuerySet[Any, tuple[str, int]]:
+    return rows.exclude(storage_key="").order_by().values_list("storage_key", "size")
 
 
 def _check_clash(project: Project, path: str, ignore: ProjectFile | None = None) -> None:

@@ -68,3 +68,80 @@ class ProjectFile(models.Model):
     @property
     def is_asset(self) -> bool:
         return bool(self.storage_key)
+
+
+class SnapshotText(models.Model):
+    """The text of a file in one or more snapshots. Files that stay the same share it."""
+
+    project = models.ForeignKey(
+        Project, on_delete=models.CASCADE, related_name="snapshot_texts", db_index=False
+    )
+    digest = models.CharField(max_length=64)
+    content = models.TextField(blank=True)
+    size = models.PositiveIntegerField(help_text="In bytes.")
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["project", "digest"], name="snapshot_text_unique")
+        ]
+
+    def __str__(self) -> str:
+        return self.digest
+
+
+class Snapshot(models.Model):
+    """All files of a project at one moment. Never changed after it is made."""
+
+    class Kind(models.TextChoices):
+        SAVED = "saved", "Saved by the user"
+        BUILT = "built", "Built by the AI"
+        BEFORE_CHANGE = "before_change", "Before a change by the AI"
+        CHANGED = "changed", "Changed by the AI"
+        BEFORE_RESTORE = "before_restore", "Before going back to another version"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    project = models.ForeignKey(
+        Project, on_delete=models.CASCADE, related_name="snapshots", db_index=False
+    )
+    number = models.PositiveIntegerField()
+    kind = models.CharField(max_length=20, choices=Kind.choices)
+    note = models.CharField(max_length=300, blank=True)
+    # Two snapshots with the same files would be the same, so there is only ever one.
+    digest = models.CharField(max_length=64)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-number"]
+        constraints = [
+            models.UniqueConstraint(fields=["project", "number"], name="snapshot_number_unique"),
+            models.UniqueConstraint(fields=["project", "digest"], name="snapshot_state_unique"),
+        ]
+
+    def __str__(self) -> str:
+        return f"Version {self.number}"
+
+
+class SnapshotFile(models.Model):
+    snapshot = models.ForeignKey(
+        Snapshot, on_delete=models.CASCADE, related_name="files", db_index=False
+    )
+    path = models.CharField(max_length=200)
+    content_type = models.CharField(max_length=60)
+    size = models.PositiveIntegerField(help_text="In bytes.")
+    # One of these two, as in ProjectFile. A stored asset is kept while any snapshot has it.
+    text = models.ForeignKey(SnapshotText, on_delete=models.RESTRICT, null=True)
+    storage_key = models.CharField(max_length=200, blank=True)
+
+    class Meta:
+        ordering = ["path"]
+        constraints = [
+            models.UniqueConstraint(fields=["snapshot", "path"], name="snapshot_file_unique"),
+            models.CheckConstraint(
+                condition=Q(text__isnull=False, storage_key="")
+                | (Q(text__isnull=True) & ~Q(storage_key="")),
+                name="snapshot_file_one_place",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return self.path

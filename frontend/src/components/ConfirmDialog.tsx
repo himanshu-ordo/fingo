@@ -10,10 +10,24 @@ interface Props {
   title: string
   children: ReactNode
   onConfirm: () => Promise<void>
+  onOpen?: () => void
+  disabled?: boolean
+  /** What it does cannot be undone. */
+  dangerous?: boolean
 }
 
-/** Asks before something is deleted for good. */
-export function ConfirmDialog({ action, busy, keep, title, children, onConfirm }: Props) {
+/** Asks before something important happens. */
+export function ConfirmDialog({
+  action,
+  busy,
+  keep,
+  title,
+  children,
+  onConfirm,
+  onOpen,
+  disabled,
+  dangerous = true,
+}: Props) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [working, setWorking] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -31,7 +45,14 @@ export function ConfirmDialog({ action, busy, keep, title, children, onConfirm }
 
   return (
     <>
-      <Button tone="quiet" onClick={() => dialog.current?.showModal()}>
+      <Button
+        tone="quiet"
+        disabled={disabled}
+        onClick={() => {
+          onOpen?.()
+          dialog.current?.showModal()
+        }}
+      >
         {action}
       </Button>
       <dialog
@@ -51,7 +72,7 @@ export function ConfirmDialog({ action, busy, keep, title, children, onConfirm }
           <Button tone="quiet" onClick={() => dialog.current?.close()}>
             {keep}
           </Button>
-          <Button tone="danger" disabled={working} onClick={() => void confirm()}>
+          <Button tone={dangerous ? 'danger' : 'dark'} disabled={working} onClick={() => void confirm()}>
             {working ? busy : action}
           </Button>
         </div>

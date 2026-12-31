@@ -1,4 +1,4 @@
-"""From a goal to saved files: ask, check, let the AI repair its mistakes once, save."""
+"""Runs a task for the AI: ask, check, let it repair its mistakes once, save."""
 
 import logging
 import time
@@ -7,13 +7,15 @@ from typing import Any
 
 from django.core.cache import cache
 from django.db import transaction
-from django.db.models import F
+from django.db.models import F, Sum
+from django.db.models.functions import Length
 from django.http import Http404
 from rest_framework.exceptions import ValidationError
 
 from apps.accounts.models import User
+from apps.ai import tasks
 from apps.ai.models import Generation
-from apps.ai.output import BadOutput, LiveReader, Site, read_site
+from apps.ai.output import BadOutput, LiveReader, NothingChanged, Site
 from apps.ai.prompts import PromptBuilder
 from apps.ai.providers import get_providers
 from apps.ai.providers.base import (
@@ -25,41 +27,64 @@ from apps.ai.providers.base import (
     Answer,
     Prompt,
 )
+from apps.ai.tasks import Task
 from apps.core.api import Conflict
 from apps.jobs import service as jobs
 from apps.jobs.models import Job
 from apps.jobs.registry import JobFailed
 from apps.projects import files
-from apps.projects.check import find_problems
 from apps.projects.models import Project
 
 logger = logging.getLogger(__name__)
 
-KIND = "ai.generate"
-FILES_EXIST = "You added files meanwhile, so FINGO did not save its own."
+BUILD = "ai.generate"
+CHANGE = "ai.change"
+NOTHING_CHANGED = "The AI changed nothing. Describe the change differently."
 BUSY_SECONDS = 5 * 60  # A model that did not answer is asked last for this long.
 STAGES = ("understanding", "planning", "writing", "checking")
 
 
-def start(project: Project, owner: User, idempotency_key: str = "") -> Job:
-    """Queue a generation. A project has at most one at a time."""
+def start(project: Project, owner: User, idempotency_key: str = "", instruction: str = "") -> Job:
+    """Queue a new website, or a change if there is an instruction. One at a time per project."""
+    kind = CHANGE if instruction else BUILD
+    payload = {"project_id": str(project.pk)}
+    if instruction:
+        payload["instruction"] = instruction
     with transaction.atomic():
         files.lock(project)
-        running = project.generations.filter(
-            job__status__in=[Job.Status.QUEUED, Job.Status.RUNNING]
-        ).first()
-        if running:
-            return running.job
-        payload = {"project_id": str(project.pk)}
         seen = idempotency_key and owner.jobs.filter(idempotency_key=idempotency_key).exists()
-        if not seen and project.files.filter(storage_key="").exists():
-            raise Conflict(
-                "This project already has a website. FINGO cannot change one yet.",
-                code="files_exist",
-            )
-        job = jobs.enqueue(KIND, payload, owner=owner, idempotency_key=idempotency_key)
-        Generation.objects.get_or_create(job=job, defaults={"project": project})
+        if not seen:
+            running = project.generations.filter(
+                job__status__in=[Job.Status.QUEUED, Job.Status.RUNNING]
+            ).first()
+            if running and running.job.kind == kind == BUILD:
+                return running.job
+            if running:
+                raise Conflict("FINGO is still working on this project.", code="busy")
+            _check_files(project, instruction)
+        job = jobs.enqueue(kind, payload, owner=owner, idempotency_key=idempotency_key)
+        Generation.objects.get_or_create(
+            job=job, defaults={"project": project, "instruction": instruction}
+        )
         return job
+
+
+def _check_files(project: Project, instruction: str) -> None:
+    texts = project.files.filter(storage_key="")
+    if not instruction and texts.exists():
+        raise Conflict(
+            "This project already has a website. Ask FINGO to change it.", code="files_exist"
+        )
+    if instruction and not texts.exists():
+        raise Conflict("There is no website to change yet.", code="no_files")
+    if instruction:
+        length = texts.aggregate(total=Sum(Length("content"), default=0))["total"]
+        if length > tasks.MAX_CHANGE_CHARS:
+            raise Conflict(
+                f"This website has too much text for the AI. It can read "
+                f"{tasks.MAX_CHANGE_CHARS:,} characters, and this has {length:,}.",
+                code="too_large",
+            )
 
 
 class Progress:
@@ -94,13 +119,11 @@ def run(job: Job) -> dict[str, Any]:
     if generation.result:
         return generation.result  # An earlier attempt saved everything but could not say so.
 
-    if generation.project.files.filter(storage_key="").exists():
-        raise JobFailed("files_exist", FILES_EXIST)  # Before asking, which would be wasted.
-
     progress = Progress(job)
-    progress.show("understanding", "Reading your goal")
+    task = tasks.task_for(generation)
+    progress.show("understanding", task.start_line)
     try:
-        site = _ask(get_providers(), generation, progress)
+        site = _ask(get_providers(), task, progress)
     except AIUnavailable:
         progress.show("understanding", "The AI is busy. FINGO tries again in a moment.")
         raise
@@ -110,34 +133,32 @@ def run(job: Job) -> dict[str, Any]:
         raise JobFailed("ai_quota", message) from exc
     except AIRefused as exc:
         logger.info("The AI refused: %s", exc)
-        message = "The AI does not want to build this. Describe your website differently."
+        message = "The AI does not want to do this. Describe it differently."
         raise JobFailed("ai_refused", message) from exc
+    except NothingChanged as exc:
+        reason = f"The AI changed nothing. It says: {exc}" if str(exc) else NOTHING_CHANGED
+        raise JobFailed("ai_nothing_changed", reason) from exc
     except BadOutput as exc:
         logger.warning("The AI wrote unusable files: %s", exc)
-        message = "The AI did not write a working website this time. Try again."
+        message = "The AI did not write working files this time, so nothing was saved. Try again."
         raise JobFailed("ai_bad_output", message) from exc
-    return _save(generation, site, progress)
+    return _save(task, site, progress)
 
 
-def _ask(providers: list[AIProvider], generation: Generation, progress: Progress) -> Site:
-    project = generation.project
-    existing = list(project.files.values_list("path", flat=True))
-    builder = PromptBuilder()
-    prompt = builder.website(project.name, project.goal, existing)
-
-    provider, answer = _first_answer(providers, prompt, generation, progress)
+def _ask(providers: list[AIProvider], task: Task, progress: Progress) -> Site:
+    provider, answer = _first_answer(providers, task, progress)
     progress.show("checking", "Checking the files")
-    site, problems = _check(answer, existing)
+    site, problems = _check(task, answer)
     if not problems:
         return site
 
     logger.info("Asking the AI to fix: %s", problems)
     count = "1 problem" if len(problems) == 1 else f"{len(problems)} problems"
     progress.show("checking", f"Fixing {count}")
+    repair = PromptBuilder().repair(task.prompt, answer, problems)
     try:
-        repair = builder.repair(prompt, answer, problems)
-        better, left = _check(_request(provider, repair, generation, lambda _: None), existing)
-    except AIError:
+        better, left = _check(task, _request(provider, repair, task, lambda _: None))
+    except (AIError, NothingChanged):
         if not site:
             raise
         logger.warning("The repair failed, so the first version is used", exc_info=True)
@@ -150,7 +171,7 @@ def _ask(providers: list[AIProvider], generation: Generation, progress: Progress
 
 
 def _first_answer(
-    providers: list[AIProvider], prompt: Prompt, generation: Generation, progress: Progress
+    providers: list[AIProvider], task: Task, progress: Progress
 ) -> tuple[AIProvider, Answer]:
     """Goes on to the next model when one is busy or used up for today."""
     failures: list[AIError] = []
@@ -159,7 +180,7 @@ def _first_answer(
         if failures:
             progress.show("understanding", "The AI is busy. Asking another one.")
         try:
-            return provider, _request(provider, prompt, generation, _follow(progress))
+            return provider, _request(provider, task.prompt, task, _follow(progress))
         except (AIUnavailable, AIQuotaExceeded) as exc:
             logger.warning("%s did not answer: %r", provider.model, exc)
             failures.append(exc)
@@ -182,29 +203,23 @@ def _follow(progress: Progress) -> Callable[[str], None]:
     return on_text
 
 
-def _check(answer: Answer, existing: list[str]) -> tuple[Site | None, list[str]]:
-    """The site if it can be used at all, and what is wrong with it."""
+def _check(task: Task, answer: Answer) -> tuple[Site | None, list[str]]:
+    """The files if they can be used at all, and what is wrong with them."""
     try:
-        site = read_site(answer, existing)
+        site = task.read(answer)
     except BadOutput as exc:
         return None, exc.problems
-    return site, [_as_text(problem) for problem in _find_problems(site, existing)]
-
-
-def _find_problems(site: Site, existing: list[str]) -> list[dict[str, Any]]:
-    return find_problems({**dict.fromkeys(existing, ""), **site.files})
-
-
-def _as_text(problem: dict[str, Any]) -> str:
-    return f"{problem['path']}, line {problem['line']}: {problem['message']}"
+    return site, [
+        f"{one['path']}, line {one['line']}: {one['message']}" for one in task.problems(site)
+    ]
 
 
 def _request(
-    provider: AIProvider, prompt: Prompt, generation: Generation, on_text: Callable[[str], None]
+    provider: AIProvider, prompt: Prompt, task: Task, on_text: Callable[[str], None]
 ) -> Answer:
     answer = provider.generate(prompt, on_text)
     # Saved at once, because these tokens are used even if the rest goes wrong.
-    Generation.objects.filter(pk=generation.pk).update(
+    Generation.objects.filter(pk=task.generation.pk).update(
         provider=provider.name,
         model=answer.model,
         requests=F("requests") + 1,
@@ -214,19 +229,18 @@ def _request(
     return answer
 
 
-def _save(generation: Generation, site: Site, progress: Progress) -> dict[str, Any]:
-    project = generation.project
+def _save(task: Task, site: Site, progress: Progress) -> dict[str, Any]:
     try:
         with transaction.atomic():
-            files.create_many(project, site.files)
-            existing = list(project.files.values_list("path", flat=True))
             result = {
                 "summary": site.summary,
                 "files": sorted(site.files),
-                "problems": _find_problems(site, existing),
+                "deleted": sorted(site.deleted),
+                "problems": task.problems(site),
                 "seconds": progress.seconds(),
+                **task.save(site),
             }
-            saved = Generation.objects.filter(pk=generation.pk, result__isnull=True).update(
+            saved = Generation.objects.filter(pk=task.generation.pk, result__isnull=True).update(
                 summary=site.summary, result=result
             )
             if not saved:
@@ -234,5 +248,6 @@ def _save(generation: Generation, site: Site, progress: Progress) -> dict[str, A
     except Http404 as exc:
         raise JobFailed("project_deleted", "This project was deleted.") from exc
     except ValidationError as exc:
-        raise JobFailed("files_exist", FILES_EXIST) from exc
+        message = "The project would have too many files, so nothing was saved."
+        raise JobFailed("too_many_files", message) from exc
     return result

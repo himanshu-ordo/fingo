@@ -24,8 +24,8 @@ logger = logging.getLogger(__name__)
 API = "https://generativelanguage.googleapis.com/v1beta/models"
 # Between two pieces of an answer. The first took up to 30 seconds in our tests.
 SILENCE_SECONDS = 60
-# Normal is about a minute. Two models and a repair have to fit in a job's 9 minutes.
-TOTAL_SECONDS = 150
+# Normal is about a minute. Three models and a repair have to fit in a job's 9 minutes.
+TOTAL_SECONDS = 130
 MAX_OUTPUT_TOKENS = 32_768
 MAX_ANSWER_CHARS = 2_000_000
 

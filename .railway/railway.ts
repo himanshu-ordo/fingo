@@ -44,7 +44,8 @@ export default defineRailway(() => {
       REDIS_URL: queue.env.REDIS_URL,
       ...storage,
       ...ai,
-      AI_MODEL: 'gemini-3.8-flash,gemini-3.6-flash', // The second is for when the first is busy.
+      // Best first. The others are for when it is busy, or its 20 free requests a day are used.
+      AI_MODEL: 'gemini-3.8-flash,gemini-3.6-flash,gemini-3.5-flash-lite',
       GEMINI_API_KEY: preserve(), // Set once by hand from backend/.env.
       SUPABASE_SECRET_KEY: app.env.SUPABASE_SECRET_KEY,
     },

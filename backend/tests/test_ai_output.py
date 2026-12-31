@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from apps.ai.output import BadOutput, LiveReader, read_site
+from apps.ai.output import BadOutput, LiveReader, NothingChanged, read_change, read_site
 from apps.ai.prompts import MAX_FILES
 from apps.ai.providers.base import Answer
 from apps.projects import paths
@@ -99,3 +99,66 @@ def test_following_an_unfinished_answer() -> None:
         ("writing", "Writing index.html"),
         ("writing", "Writing css/a.css"),
     ]
+
+
+TEXTS = {"index.html": PAGE, "css/a.css": "h1 {}", "notes.txt": "/* rest of the notes */"}
+
+
+def change(files, deleted=(), **extra):
+    return read_change(answer(files, deleted=list(deleted), **extra), TEXTS, ["images/a.png"])
+
+
+def test_a_good_change() -> None:
+    page = PAGE.replace("Hi", "Hello")
+    site = change(
+        [file(content=page), file("b.css", "p {}"), file("css/a.css", "h1 {}")], ["notes.txt"]
+    )
+    # Files that came back unchanged do not count.
+    assert site.files == {"index.html": page, "b.css": "p {}"}
+    assert site.deleted == ("notes.txt",)
+    # A deleted file makes room for a folder of the same name.
+    assert change([file("notes.txt/a.html")], ["notes.txt"]).files == {"notes.txt/a.html": PAGE}
+
+
+@pytest.mark.parametrize(
+    ("files", "deleted", "problem"),
+    [
+        ([], ["index.html"], "cannot be deleted"),
+        ([], ["images/a.png"], "cannot be deleted"),
+        ([], ["nothing.css"], "cannot be deleted"),
+        ([], [1], "list of paths"),
+        ([file("notes.txt", "x")], ["notes.txt"], "cannot be deleted"),
+        ([file("Index.html")], [], "next to index.html"),
+        ([file("css", PAGE)], [], "."),
+        ([file("../a.css", "p {}")], [], "letters"),
+        ([file("images/a.png", "x")], [], "Only text"),
+        ([file(content="<!doctype html><html><p")], [], "cut off"),
+        (
+            [file("css/a.css", "p {}\n/* ... rest of the styles stay the same ... */")],
+            [],
+            "left out",
+        ),
+        ([file(content="<!-- existing sections here --></html><html></html>")], [], "left out"),
+        ([file("a.js", "x()\n// (unchanged)")], [], "left out"),
+    ],
+)
+def test_bad_changes_are_refused_whole(files, deleted, problem) -> None:
+    with pytest.raises(BadOutput, match=problem):
+        change(files, deleted)
+
+
+def test_normal_comments_are_not_left_out_code() -> None:
+    code = "// Remove existing items first\n/* Other styles */\n// Hide the remaining sections\n"
+    assert change([file("a.js", code)]).files == {"a.js": code}
+    # It was in the file before, so the AI only kept it.
+    assert change([file("notes.txt", "x /* rest of the notes */")]).files
+
+
+def test_the_ai_can_say_no() -> None:
+    with pytest.raises(NothingChanged, match="A form cannot do that"):
+        change([file()], summary="A form cannot do that.")
+
+
+def test_hostile_comments_are_read_quickly() -> None:
+    for piece in ("//", "/*", "<!--", "// other ", "// existing cod "):
+        change([file("a.txt", piece * 25_000)])

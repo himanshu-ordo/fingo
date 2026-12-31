@@ -2,9 +2,9 @@
 
 Give it a goal. FINGO gets it done.
 
-An agent that builds a website from a description. V1 produces plain HTML, CSS and JavaScript projects.
+An agent that builds and changes a website from a description. V1 produces plain HTML, CSS and JavaScript projects.
 
-**Status:** Phases 1 to 5 of 10 are done: setup, accounts and projects, project files, background jobs, and AI generation. FINGO can build a new website, but it cannot change an existing one, preview it, test it in a browser or pack it as a ZIP yet.
+**Status:** Phases 1 to 6 of 10 are done: setup, accounts and projects, project files, background jobs, AI generation, and the code editor with versions. FINGO can build a website and change it, but it cannot preview it, test it in a browser or pack it as a ZIP yet.
 
 ## Run it locally
 
@@ -55,7 +55,10 @@ Successful responses are `{"data": ...}`. Failures are `{"error": {"code", "mess
 | `POST /api/v1/projects/{id}/files/upload` | Upload a file as form data: `path` and `file` |
 | `GET`, `PATCH`, `DELETE /api/v1/projects/{id}/files/{file_id}` | Read, change or delete a file. A `PATCH` sends the `version` it is based on and gets 409 if there is a newer one |
 | `POST /api/v1/projects/{id}/checks` | Start a background check of the files. Answers 202 with a job |
-| `GET`, `POST /api/v1/projects/{id}/generations` | List the latest builds, or let the AI build the website. `POST` answers 202 with a job, and 409 if the project already has text files |
+| `GET`, `POST /api/v1/projects/{id}/generations` | List the latest work of the AI, or start some. An empty `POST` builds a new website. With an `instruction` it changes the one there is. Answers 202 with a job |
+| `GET`, `POST /api/v1/projects/{id}/snapshots` | List the versions, or save the files as one |
+| `GET`, `DELETE /api/v1/projects/{id}/snapshots/{snapshot_id}` | See what going back to a version would change, or delete it |
+| `POST /api/v1/projects/{id}/snapshots/{snapshot_id}/restore` | Go back to a version |
 | `GET /api/v1/jobs/{id}` | Status, progress, result or error of a job you started |
 | `GET /api/v1/system/status` | Also checks the execution service |
 | `POST /api/v1/system/heartbeats` | Queue a test job for the worker |
@@ -67,13 +70,13 @@ Someone else's project answers 404, the same as one that does not exist. `POST`,
 
 ## AI
 
-A build is one background job in [backend/apps/ai/generate.py](backend/apps/ai/generate.py):
+Building and changing a website are background jobs in [backend/apps/ai/generate.py](backend/apps/ai/generate.py):
 
-1. `PromptBuilder` turns the goal and the list of uploaded files into a prompt.
-2. The provider streams back JSON with a summary, a plan and files. The project page shows what is being written.
-3. `read_site` refuses the whole answer if anything in it is unsafe or incomplete: paths, file types, sizes, a missing `index.html`, a page or stylesheet that stops halfway. Then the same check as "Check files" looks for broken links.
+1. `PromptBuilder` turns the goal and the list of uploaded files into a prompt. For a change, it adds the request and the text of all files (150,000 characters at most).
+2. The provider streams back JSON with a summary, a plan and files. For a change, these are only the files that are new or different. The project page shows what is being written.
+3. `read_site` or `read_change` refuses the whole answer if anything in it is unsafe or incomplete: paths, file types, sizes, a missing `index.html`, a page or stylesheet that stops halfway, or a comment such as "rest of the styles stay the same" in place of code. Then the same check as "Check files" looks for broken links.
 4. If something is wrong, the AI gets one chance to repair it.
-5. All files are saved in one transaction, or none are. Generated code is only stored here, never run.
+5. All files are saved in one transaction, together with a version from before and one from after, or nothing is saved. If someone changed one of these files in the meantime, their work stays and the AI's is dropped. Generated code is only stored here, never run.
 
 | Setting | Meaning |
 | --- | --- |
@@ -88,7 +91,15 @@ Google's rules for its **free** Gemini tier:
 - Google may use prompts and answers to improve its products, and people may read them. The project page says so.
 - Apps offered to users in the European Economic Area, Switzerland or the United Kingdom must use the **paid** tier.
 - Users must be 18 or older.
-- All users share one daily limit for each model. FINGO also allows each user 10 builds a day.
+- All users share 20 requests a day for each model (seen in December 2026). A build or change takes one or two. FINGO also allows each user 10 a day.
+
+## Versions
+
+The files that people edit are the working copy. A version is an unchangeable copy of all files, in [backend/apps/projects/snapshots.py](backend/apps/projects/snapshots.py). FINGO makes one when the user asks for it, after it built or changed something, and before anything that replaces files, so there is always a way back.
+
+- Files that stay the same share their text between versions, and images are not copied. An image leaves storage when neither the project nor any version has it.
+- Going back changes only the files that differ. An editor that still has an older text open gets a conflict, not a silent overwrite.
+- A project keeps 30 versions, or 20 MB of text. The oldest automatic ones go first, and those that the user saved go last.
 
 ## Supabase
 
@@ -133,5 +144,6 @@ Live at <https://fingo-production-d8482b14.up.railway.app>. Pushing to GitHub do
 - **Jobs can run twice, but count once.** A worker claims a job in one statement, a late worker cannot overwrite a newer attempt, and clients can send an `Idempotency-Key` so that a repeated request does not start a second job.
 - **One correlation ID** follows a request into its jobs and every log line. It is in the `X-Correlation-ID` header of every response.
 - **AI answers are untrusted input.** Real answers have been valid JSON marked as finished with a page that stopped in the middle of a tag, so completeness is checked and not assumed.
+- **CodeMirror is loaded on demand.** It is larger than the rest of the app together, so it comes only when someone opens a text file.
 - **The sea is one WebGL shader** in `frontend/src/features/ocean/`, shared by the landing page and, slightly blurred, the background of every other page. It has no animation library and no video. It stops when the tab is hidden, lowers its resolution on slow devices, stays still for people who prefer reduced motion, and is replaced by a plain background without WebGL or a graphics chip.
 - **Django 5.2 LTS** rather than 6.1, for its longer support window.

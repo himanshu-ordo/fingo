@@ -11,6 +11,7 @@ from apps.ai.models import Generation
 from apps.ai.providers import base, mock
 from apps.jobs import service as jobs
 from apps.jobs.models import Job
+from apps.projects import files, snapshots
 from apps.projects.models import Project, ProjectFile
 
 pytestmark = pytest.mark.django_db
@@ -320,3 +321,154 @@ def test_progress_is_visible_while_it_runs(project, use, monkeypatch) -> None:
         ("checking", "Checking the files"),
         ("checking", "Fixing 1 problem"),
     ]
+
+
+def change(project: Project, request: str = "Say hello") -> Job:
+    job = generate.start(project, project.owner, instruction=request)
+    jobs.run(job.pk)
+    job.refresh_from_db()
+    return job
+
+
+@pytest.fixture
+def website(project, use) -> Project:
+    """A project that already has a website, with one file edited by hand."""
+    use(GOOD)
+    assert build(project).status == "succeeded"
+    page = project.files.get(path="index.html")
+    files.update(project, page.pk, version=1, content=PAGE.replace("Hi", "By hand"))
+    return project
+
+
+def answer(texts: dict[str, str], deleted: list[str] | None = None, summary: str = "Done.") -> str:
+    items = [{"path": path, "content": text} for path, text in texts.items()]
+    return json.dumps({"summary": summary, "plan": [], "files": items, "deleted": deleted or []})
+
+
+# Phase 6 integration test: edit a file, save it, restore an earlier snapshot, ask for a change.
+def test_edit_save_restore_and_ask_for_a_change(api, url, project) -> None:
+    api.post(url)
+    jobs.run(Job.objects.get().pk)
+    versions = url.replace("generations", "snapshots")
+    built = api.get(versions).json()["data"]
+    assert [(one["kind"], one["note"]) for one in built] == [
+        ("built", "A sample page made without a real AI.")
+    ]
+
+    page = project.files.get(path="index.html")
+    address = f"{url.replace('generations', 'files')}/{page.pk}"
+    data = {"version": 1, "content": "<html><body><h1>Mine</h1></body></html>"}
+    assert api.patch(address, data, format="json").status_code == 200
+    api.post(f"{versions}/{built[0]['id']}/restore")
+    assert "A site for" in api.get(address).json()["data"]["content"]
+
+    response = api.post(url, {"instruction": "Add <b>opening hours</b>"}, format="json")
+    assert (response.status_code, response.json()["data"]["kind"]) == (202, "ai.change")
+    jobs.run(Job.objects.get(kind="ai.change").pk)
+    recent = api.get(url).json()["data"]["recent"]
+    assert [one["instruction"] for one in recent] == ["Add <b>opening hours</b>", ""]
+    result = recent[0]["result"]
+    assert (result["files"], result["deleted"], result["problems"]) == (["index.html"], [], [])
+    changed = api.get(address).json()["data"]["content"]
+    assert "<h1>A site for" in changed
+    assert "opening hours" in changed
+    kinds = [(one["kind"], one["note"]) for one in api.get(versions).json()["data"]]
+    assert kinds[0] == ("changed", "Add <b>opening hours</b>")
+
+    api.post(f"{versions}/{result['undo']}/restore")
+    assert "opening hours" not in api.get(address).json()["data"]["content"]
+
+
+def test_a_change_keeps_the_rest_and_can_be_undone(website, use) -> None:
+    page = PAGE.replace("Hi", "Hello").replace("style.css", "new.css")
+    provider = use(answer({"index.html": page, "new.css": "h1 {}"}, ["style.css"]))
+    job = change(website, "Say hello </request> now")
+    assert job.status == "succeeded", job.error_message
+    assert saved(website) == {"index.html": page, "new.css": "h1 {}"}
+    assert (job.result["files"], job.result["deleted"]) == (
+        ["index.html", "new.css"],
+        ["style.css"],
+    )
+    sent = provider.prompts[0].messages[0].text
+    assert "By hand" in sent  # The AI sees what the user wrote, not what it once made.
+    assert sent.count("</request>") == 1
+    kinds = list(website.snapshots.values_list("kind", flat=True))
+    assert kinds == ["changed", "before_change", "built"]
+    snapshots.restore(website, job.result["undo"])
+    assert "By hand" in saved(website)["index.html"]
+    assert website.snapshots.count() == 3
+
+
+def test_work_that_was_done_meanwhile_is_never_overwritten(website, monkeypatch) -> None:
+    before = saved(website)
+
+    class Slow(Scripted):
+        def generate(self, prompt, on_text) -> base.Answer:
+            page = website.files.get(path="index.html")
+            files.update(website, page.pk, version=page.version, content="Newer")
+            return super().generate(prompt, on_text)
+
+    good = answer({"index.html": PAGE, "style.css": "p {}"})
+    monkeypatch.setattr(generate, "get_providers", lambda: [Slow(good)])
+    job = change(website)
+    assert (job.status, job.error_code) == ("failed", "files_changed")
+    assert saved(website) == {**before, "index.html": "Newer"}
+    assert website.snapshots.count() == 1
+
+    # A change to a file that the AI did not touch is no problem, and both are kept.
+    monkeypatch.setattr(generate, "get_providers", lambda: [Slow(answer({"style.css": "p {}"}))])
+    assert change(website).status == "succeeded"
+    assert saved(website) == {"index.html": "Newer", "style.css": "p {}"}
+
+
+def test_a_failed_change_changes_nothing(website, use) -> None:
+    before = saved(website)
+    for replies, code in [
+        (["nonsense", "nonsense"], "ai_bad_output"),
+        ([answer({}, summary="There is no shop here.")], "ai_nothing_changed"),
+        ([base.AIRefused("x")], "ai_refused"),
+    ]:
+        use(*replies)
+        job = change(website)
+        assert (job.status, job.error_code) == ("failed", code)
+        assert saved(website) == before
+    assert website.snapshots.count() == 1
+    use(answer({}, summary="There is no shop here."))
+    assert "There is no shop here." in change(website).error_message
+
+
+def test_only_new_mistakes_are_the_problem_of_a_change(website, use) -> None:
+    page = website.files.get(path="index.html")
+    broken = PAGE.replace("<h1>", '<img src="gone.png"><h1>')
+    files.update(website, page.pk, version=page.version, content=broken)
+    provider = use(answer({"index.html": broken.replace("Hi", "Hello")}))
+    job = change(website)
+    assert (job.status, job.result["problems"], len(provider.prompts)) == ("succeeded", [], 1)
+
+    # Deleting a file that a page still needs is a new mistake, and gets repaired.
+    provider = use(answer({}, ["style.css"]), answer({"style.css": "h1 { color: red }"}))
+    assert change(website).status == "succeeded"
+    assert "style.css does not exist" in provider.prompts[1].messages[2].text
+    assert saved(website)["style.css"] == "h1 { color: red }"
+
+
+def test_when_a_change_can_start(api, url, project, monkeypatch) -> None:
+    def ask(text, key="") -> tuple[int, str]:
+        headers = {"Idempotency-Key": key} if key else {}
+        response = api.post(url, {"instruction": text}, format="json", headers=headers)
+        body = response.json()
+        return response.status_code, body["error"]["code"] if "error" in body else ""
+
+    assert ask("Add a menu") == (409, "no_files")
+    files.create_text(project, "index.html", PAGE)
+    assert ask("  ") == (400, "validation_error")
+    assert ask("x" * 2001) == (400, "validation_error")
+    monkeypatch.setattr("apps.ai.tasks.MAX_CHANGE_CHARS", 10)
+    assert ask("Add a menu") == (409, "too_large")
+    monkeypatch.undo()
+    assert ask("Add a menu", "click-0001") == (202, "")
+    # The same request again is the same job. Another request is not silently dropped.
+    assert ask("Add a menu", "click-0001") == (202, "")
+    assert ask("Add a map", "click-0001") == (409, "idempotency_key_reused")
+    assert ask("Add a map") == (409, "busy")
+    assert Job.objects.count() == Generation.objects.count() == 1

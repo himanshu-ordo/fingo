@@ -4,6 +4,7 @@ const TONES = {
   primary: 'bg-white text-ink hover:bg-paper',
   // Takes its colour from what is around it: white on water, dark in a dialog.
   quiet: 'hover:bg-current/10',
+  dark: 'bg-teal text-white hover:bg-deep',
   danger: 'bg-coral-deep text-white hover:bg-[#842c1d]',
 }
 

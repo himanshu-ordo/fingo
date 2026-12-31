@@ -5,8 +5,10 @@ import { ConfirmDialog } from '../components/ConfirmDialog'
 import { BuildPanel } from '../features/build/BuildPanel'
 import { useBuild } from '../features/build/useBuild'
 import { CheckFiles } from '../features/checks/CheckFiles'
+import type { ProjectFile } from '../features/files/api'
 import { FilesPanel } from '../features/files/FilesPanel'
 import { deleteProject, formatDate, getProject, type Project } from '../features/projects/api'
+import { VersionsPanel } from '../features/versions/VersionsPanel'
 import type { ApiError } from '../lib/api'
 
 export function ProjectPage() {
@@ -72,18 +74,41 @@ export function ProjectPage() {
 
 function Workspace({ projectId }: { projectId: string }) {
   const build = useBuild(projectId)
-  const [empty, setEmpty] = useState(false)
+  const [files, setFiles] = useState<ProjectFile[] | null>(null)
+  const [unsaved, setUnsaved] = useState(false)
+  const [restored, setRestored] = useState(0)
+  const working = build.job !== null || build.starting
+  const onRestored = () => setRestored((count) => count + 1)
   return (
     <>
-      <div className="mt-10 not-has-[>*]:hidden">
-        <BuildPanel build={build} empty={empty} />
+      <div className="mt-10 grid gap-6 not-has-[>*]:hidden">
+        {files && (
+          <BuildPanel
+            projectId={projectId}
+            build={build}
+            empty={files.every((file) => file.kind !== 'text')}
+            unsaved={unsaved}
+            onUndone={onRestored}
+          />
+        )}
       </div>
-      {/* A finished build adds files, so the list starts afresh. */}
       <FilesPanel
-        key={build.built ? 'built' : 'before'}
         projectId={projectId}
-        building={build.job !== null}
-        onFiles={(files) => setEmpty(files.every((file) => file.kind !== 'text'))}
+        locked={working}
+        revision={build.done + restored}
+        onFiles={setFiles}
+        onUnsaved={setUnsaved}
+      />
+      <VersionsPanel
+        projectId={projectId}
+        files={files}
+        blocked={
+          working ? 'Wait until FINGO is done.' : unsaved ? 'Save your open changes first to use versions.' : null
+        }
+        onRestored={() => {
+          build.forget() // Its undo button would no longer undo what it says.
+          onRestored()
+        }}
       />
       <CheckFiles projectId={projectId} />
     </>

@@ -2,7 +2,7 @@ import logging
 from typing import Any
 from uuid import UUID
 
-from django.db.models import QuerySet
+from django.db.models import Count, QuerySet
 from rest_framework import status
 from rest_framework.exceptions import ValidationError
 from rest_framework.generics import get_object_or_404
@@ -18,13 +18,14 @@ from apps.core.api import ServiceUnavailable, success
 from apps.core.throttling import UserThrottle
 from apps.jobs import service as jobs
 from apps.jobs.views import JobCreateThrottle, idempotency_key, job_data
-from apps.projects import files, paths
-from apps.projects.models import Project, ProjectFile
+from apps.projects import files, paths, snapshots
+from apps.projects.models import Project, ProjectFile, Snapshot
 from apps.projects.serializers import (
     FileChangeSerializer,
     FileSerializer,
     NewFileSerializer,
     ProjectSerializer,
+    SnapshotSerializer,
     UploadSerializer,
 )
 
@@ -152,6 +153,46 @@ class ProjectCheckView(ProjectFilesView):
             idempotency_key=idempotency_key(request),
         )
         return success(job_data(job), status.HTTP_202_ACCEPTED)
+
+
+class SnapshotsView(ProjectFilesView):
+    """Base for the versions of a project."""
+
+    def data(self, project: Project, snapshot_id: UUID | None = None) -> Any:
+        # Counting drops the order that the model has by default.
+        found = project.snapshots.annotate(file_count=Count("files")).order_by("-number")
+        shown = get_object_or_404(found, pk=snapshot_id) if snapshot_id else found
+        context = {"current": snapshots.current_digest(project)}
+        return SnapshotSerializer(shown, many=snapshot_id is None, context=context).data
+
+
+class SnapshotListView(SnapshotsView):
+    def get(self, request: Request, project_id: UUID) -> Response:
+        return success(self.data(self.project()))  # Not paged: there are at most MAX_SNAPSHOTS.
+
+    def post(self, request: Request, project_id: UUID) -> Response:
+        """Save the files as a version. If one already has exactly these files, return that."""
+        project = self.project()
+        return success(self.data(project, snapshots.save(project).pk), status.HTTP_201_CREATED)
+
+
+class SnapshotDetailView(SnapshotsView):
+    def get(self, request: Request, project_id: UUID, snapshot_id: UUID) -> Response:
+        """Also says which files would change by going back to it."""
+        project = self.project()
+        snapshot: Snapshot = get_object_or_404(project.snapshots, pk=snapshot_id)
+        changes = snapshots.compare(project, snapshot)
+        return success({**self.data(project, snapshot_id), "changes": changes})
+
+    def delete(self, request: Request, project_id: UUID, snapshot_id: UUID) -> Response:
+        snapshots.delete(self.project(), snapshot_id)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class SnapshotRestoreView(SnapshotsView):
+    def post(self, request: Request, project_id: UUID, snapshot_id: UUID) -> Response:
+        project = self.project()
+        return success(self.data(project, snapshots.restore(project, snapshot_id).pk))
 
 
 def with_content(file: ProjectFile) -> dict[str, Any]:

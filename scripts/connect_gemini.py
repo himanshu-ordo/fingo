@@ -17,7 +17,7 @@ from apps.ai.providers.base import AIError  # noqa: E402
 from apps.ai.providers.gemini import GeminiAIProvider  # noqa: E402
 
 ENV_FILE = BACKEND / ".env"
-MODELS = os.environ.get("AI_MODEL", "gemini-3.8-flash,gemini-3.6-flash")
+MODELS = os.environ.get("AI_MODEL", "gemini-3.8-flash,gemini-3.6-flash,gemini-3.5-flash-lite")
 
 
 def main() -> None:

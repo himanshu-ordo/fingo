@@ -9,6 +9,7 @@ vi.mock('./features/projects/api')
 vi.mock('./features/build/api', () => ({
   getBuilder: () => Promise.resolve({ enabled: true, sent_to: null, recent: [] }),
 }))
+vi.mock('./features/versions/api', () => ({ listVersions: () => Promise.resolve([]) }))
 vi.mock('./features/files/api', () => ({ listFiles: () => Promise.resolve([]) }))
 
 const visit = (path: string, status: 'signed-in' | 'signed-out' | 'unavailable') => {

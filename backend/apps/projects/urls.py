@@ -17,4 +17,19 @@ urlpatterns = [
         views.FileDetailView.as_view(),
         name="file-detail",
     ),
+    path(
+        "projects/<uuid:project_id>/snapshots",
+        views.SnapshotListView.as_view(),
+        name="snapshot-list",
+    ),
+    path(
+        "projects/<uuid:project_id>/snapshots/<uuid:snapshot_id>",
+        views.SnapshotDetailView.as_view(),
+        name="snapshot-detail",
+    ),
+    path(
+        "projects/<uuid:project_id>/snapshots/<uuid:snapshot_id>/restore",
+        views.SnapshotRestoreView.as_view(),
+        name="snapshot-restore",
+    ),
 ]

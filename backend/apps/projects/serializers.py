@@ -3,7 +3,7 @@ from typing import Any
 from rest_framework import serializers
 
 from apps.projects import paths
-from apps.projects.models import Project, ProjectFile
+from apps.projects.models import Project, ProjectFile, Snapshot
 
 
 class ProjectSerializer(serializers.ModelSerializer):
@@ -59,3 +59,18 @@ class FileSerializer(serializers.ModelSerializer):
 
     def get_kind(self, file: ProjectFile) -> str:
         return "asset" if file.is_asset else "text"
+
+
+class SnapshotSerializer(serializers.ModelSerializer):
+    """Needs `file_count` on the snapshot, and the digest of the working copy as `current`."""
+
+    files = serializers.IntegerField(source="file_count")
+    current = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Snapshot
+        fields = ["id", "number", "kind", "note", "files", "current", "created_at"]
+        read_only_fields = fields
+
+    def get_current(self, snapshot: Snapshot) -> bool:
+        return snapshot.digest == self.context["current"]
