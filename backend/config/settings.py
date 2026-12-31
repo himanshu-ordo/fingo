@@ -36,6 +36,7 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     "rest_framework",
     "apps.accounts",
+    "apps.ai",
     "apps.core",
     "apps.jobs",
     "apps.projects",
@@ -124,6 +125,8 @@ REST_FRAMEWORK = {
         # Automated browser tests register many users from one address.
         "register_ip": "1000/hour" if DEBUG else "20/hour",
         "project_create": "1000/hour" if DEBUG else "60/hour",
+        # Per user. All users share the daily limit that Google gives FINGO.
+        "ai_generate": "1000/day" if DEBUG else "10/day",
         "job_create": "60/min",
         "file_write": "240/min",
         "file_upload": "1000/hour" if DEBUG else "100/hour",
@@ -176,6 +179,14 @@ CELERY_REDIS_SOCKET_TIMEOUT = 5
 CELERY_RESULT_BACKEND_TRANSPORT_OPTIONS = {
     "retry_policy": {"max_retries": 1, "interval_start": 0, "interval_max": 0.2}
 }
+
+# --- AI ---------------------------------------------------------------------------------
+
+# "gemini", or "mock" for made-up answers without a key. Empty turns building off.
+AI_PROVIDER = env.str("AI_PROVIDER", default="")
+AI_MODEL = env.str("AI_MODEL", default="")
+# Only the worker needs this. The API never talks to the provider.
+GEMINI_API_KEY = env.str("GEMINI_API_KEY", default="")
 
 # --- Supabase Storage -----------------------------------------------------------------
 

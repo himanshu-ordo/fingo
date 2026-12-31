@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { AppHeader } from '../components/AppHeader'
 import { ConfirmDialog } from '../components/ConfirmDialog'
+import { BuildPanel } from '../features/build/BuildPanel'
+import { useBuild } from '../features/build/useBuild'
 import { CheckFiles } from '../features/checks/CheckFiles'
 import { FilesPanel } from '../features/files/FilesPanel'
 import { deleteProject, formatDate, getProject, type Project } from '../features/projects/api'
@@ -60,11 +62,30 @@ export function ProjectPage() {
               </ConfirmDialog>
             </div>
             <p className="mt-6 max-w-prose leading-relaxed whitespace-pre-wrap wrap-anywhere">{project.goal}</p>
-            <FilesPanel projectId={project.id} />
-            <CheckFiles projectId={project.id} />
+            <Workspace projectId={project.id} />
           </>
         )}
       </main>
+    </>
+  )
+}
+
+function Workspace({ projectId }: { projectId: string }) {
+  const build = useBuild(projectId)
+  const [empty, setEmpty] = useState(false)
+  return (
+    <>
+      <div className="mt-10 not-has-[>*]:hidden">
+        <BuildPanel build={build} empty={empty} />
+      </div>
+      {/* A finished build adds files, so the list starts afresh. */}
+      <FilesPanel
+        key={build.built ? 'built' : 'before'}
+        projectId={projectId}
+        building={build.job !== null}
+        onFiles={(files) => setEmpty(files.every((file) => file.kind !== 'text'))}
+      />
+      <CheckFiles projectId={projectId} />
     </>
   )
 }

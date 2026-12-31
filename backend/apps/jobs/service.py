@@ -130,6 +130,11 @@ def run(job_id: UUID) -> None:
             _finish(job, Job.Status.SUCCEEDED, result=result)
 
 
+def report(job: Job, progress: dict[str, Any]) -> None:
+    """Let the user see what a running job is doing."""
+    _update(job, progress=progress)
+
+
 def _take(job_id: UUID) -> Job | None:
     """Claim a job in one statement, so two workers can never both get it."""
     now = timezone.now()

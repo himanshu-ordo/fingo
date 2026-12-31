@@ -32,6 +32,7 @@ class Job(models.Model):
     payload = models.JSONField(default=dict)
     status = models.CharField(max_length=10, choices=Status, default=Status.QUEUED)
     result = models.JSONField(null=True)
+    progress = models.JSONField(null=True, help_text="What it is doing now, for the user.")
     error_code = models.CharField(max_length=60, blank=True)
     error_message = models.CharField(max_length=300, blank=True, help_text="Written for the user.")
     attempts = models.PositiveSmallIntegerField(default=0)

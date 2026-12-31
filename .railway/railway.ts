@@ -8,6 +8,8 @@ export default defineRailway(() => {
     SUPABASE_URL: 'https://wvruhqncgqiejyoowynf.supabase.co',
     SUPABASE_STORAGE_BUCKET: 'fingo-assets',
   }
+  // Only the worker talks to the AI, so only the worker has the key.
+  const ai = { AI_PROVIDER: 'gemini' }
   const region = { 'europe-west4-drams3a': 1 } // Amsterdam: closest to the database in Ireland.
 
   // Django plus the built React app. Code is uploaded with `railway up`.
@@ -23,21 +25,27 @@ export default defineRailway(() => {
       REDIS_URL: queue.env.REDIS_URL,
       DB_CONN_MAX_AGE: '0', // An open connection would stop the free plan from sleeping.
       ...storage,
+      ...ai,
       SUPABASE_SECRET_KEY: preserve(), // Set once by hand from backend/.env.storage.
     },
   })
 
   // Background jobs, from the same image. It also sends jobs that Redis lost (`--beat`), so there
-  // must be exactly one. It never sleeps, because it keeps asking for work.
+  // must be exactly one. It never sleeps, because it keeps asking for work. Two jobs at a time, so
+  // that a file check does not wait for a build, which takes a minute or more.
   const worker = service('worker', {
     build: { builder: 'DOCKERFILE', dockerfilePath: 'Dockerfile' },
-    start: 'celery -A config worker --beat --concurrency 1 --loglevel INFO',
+    start: 'celery -A config worker --beat --concurrency 2 --loglevel INFO',
+    preDeploy: 'python manage.py check_ai',
     replicas: region,
     env: {
       SECRET_KEY: { generator: '${{secret(64)}}', isSealed: true },
       DATABASE_URL: app.env.DATABASE_URL,
       REDIS_URL: queue.env.REDIS_URL,
       ...storage,
+      ...ai,
+      AI_MODEL: 'gemini-3.8-flash,gemini-3.6-flash', // The second is for when the first is busy.
+      GEMINI_API_KEY: preserve(), // Set once by hand from backend/.env.
       SUPABASE_SECRET_KEY: app.env.SUPABASE_SECRET_KEY,
     },
   })

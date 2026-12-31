@@ -28,7 +28,14 @@ interface Draft {
   version: number
 }
 
-export function FilesPanel({ projectId }: { projectId: string }) {
+interface Props {
+  projectId: string
+  /** While FINGO writes the files, new ones would get in its way. */
+  building?: boolean
+  onFiles?: (files: ProjectFile[]) => void
+}
+
+export function FilesPanel({ projectId, building = false, onFiles }: Props) {
   const [files, setFiles] = useState<ProjectFile[] | null>(null)
   const [opened, setOpened] = useState<OpenedFile | null>(null)
   // Text that is not saved yet, by file, so that switching files loses nothing.
@@ -47,6 +54,10 @@ export function FilesPanel({ projectId }: { projectId: string }) {
     [projectId],
   )
   useEffect(() => void refresh(), [refresh])
+  useEffect(() => {
+    if (files) onFiles?.(files)
+    // oxlint-disable-next-line react/exhaustive-deps
+  }, [files])
 
   const unsaved = Object.keys(drafts).length > 0
   const draft = opened && drafts[opened.id]
@@ -138,7 +149,12 @@ export function FilesPanel({ projectId }: { projectId: string }) {
           Files
         </h2>
         <div className="my-3 flex">
-          <Button tone="quiet" className="px-3!" onClick={() => setForm(form === 'new' ? null : 'new')}>
+          <Button
+            tone="quiet"
+            className="px-3!"
+            disabled={building}
+            onClick={() => setForm(form === 'new' ? null : 'new')}
+          >
             New file
           </Button>
           <Button tone="quiet" className="px-3!" disabled={busy !== null} onClick={() => picker.current?.click()}>
@@ -149,7 +165,7 @@ export function FilesPanel({ projectId }: { projectId: string }) {
         {!files ? (
           !problem && <p className="px-3 text-sm">Loading files…</p>
         ) : files.length === 0 ? (
-          <p className="px-3 text-sm">No files yet. Start with index.html.</p>
+          <p className="px-3 text-sm">{building ? 'FINGO is writing the files.' : 'No files yet.'}</p>
         ) : (
           <FileTree
             files={files}
@@ -165,7 +181,7 @@ export function FilesPanel({ projectId }: { projectId: string }) {
           {busy}
         </p>
         {problem && <Problem>{problem}</Problem>}
-        {form === 'new' ? (
+        {form === 'new' && !building ? (
           <PathForm
             key="new"
             label="File path"

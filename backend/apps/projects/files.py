@@ -35,10 +35,33 @@ def create_text(project: Project, path: str, content: str) -> ProjectFile:
         size=_text_size(content),
     )
     with transaction.atomic():
-        _lock(project)
+        lock(project)
         _check_room(project, path)
         file.save(force_insert=True)
     return file
+
+
+def create_many(project: Project, texts: dict[str, str]) -> None:
+    """Save several text files, or none. The paths and sizes must have been checked already."""
+    with transaction.atomic():
+        lock(project)
+        existing = list(project.files.values_list("path", flat=True))
+        if any(paths.find_clash(path, existing) for path in texts):
+            raise ValidationError({"path": ["Some of these files already exist."]})
+        if len(existing) + len(texts) > paths.MAX_FILES:
+            raise ValidationError(
+                {"path": [f"A project can have {paths.MAX_FILES} files at most."]}
+            )
+        ProjectFile.objects.bulk_create(
+            ProjectFile(
+                project=project,
+                path=path,
+                content=content,
+                content_type=_content_type(path),
+                size=_text_size(content),
+            )
+            for path, content in texts.items()
+        )
 
 
 def create_from_upload(project: Project, path: str, upload: UploadedFile) -> ProjectFile:
@@ -73,7 +96,7 @@ def create_from_upload(project: Project, path: str, upload: UploadedFile) -> Pro
         raise ServiceUnavailable("Uploads do not work right now. Try again shortly.") from exc
     try:
         with transaction.atomic():
-            _lock(project)
+            lock(project)
             _check_room(project, path, file.size)
             file.save(force_insert=True)
     except Exception:
@@ -91,7 +114,7 @@ def update(
     content: str | None = None,
 ) -> ProjectFile:
     with transaction.atomic():
-        _lock(project)
+        lock(project)
         file = get_object_or_404(project.files, pk=file_id)
         if file.version != version:
             raise Conflict("This file was changed somewhere else.", code="version_conflict")
@@ -112,7 +135,7 @@ def update(
 
 def delete(project: Project, file_id: UUID) -> None:
     with transaction.atomic():
-        _lock(project)
+        lock(project)
         file = get_object_or_404(project.files, pk=file_id)
         file.delete()
         if file.is_asset:
@@ -121,7 +144,7 @@ def delete(project: Project, file_id: UUID) -> None:
 
 def delete_project(project: Project) -> None:
     with transaction.atomic():
-        _lock(project)
+        lock(project)
         keys = list(project.files.exclude(storage_key="").values_list("storage_key", flat=True))
         project.delete()
         delete_from_storage(keys)
@@ -134,7 +157,8 @@ def delete_from_storage(keys: Sequence[str]) -> None:
         jobs.enqueue("storage.delete", {"keys": list(keys)})
 
 
-def _lock(project: Project) -> None:
+def lock(project: Project) -> None:
+    """Wait for other changes to this project, and hold them off until the transaction ends."""
     get_object_or_404(Project.objects.select_for_update(no_key=True), pk=project.pk)
 
 

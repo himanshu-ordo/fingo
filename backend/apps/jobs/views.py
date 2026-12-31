@@ -30,6 +30,7 @@ def job_data(job: Job) -> dict[str, Any]:
         "id": str(job.pk),
         "kind": job.kind,
         "status": job.status,
+        "progress": job.progress,
         "result": job.result,
         "error": {"code": job.error_code, "message": job.error_message} if failed else None,
         "correlation_id": str(job.correlation_id),

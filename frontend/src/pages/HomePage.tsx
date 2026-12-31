@@ -72,11 +72,11 @@ export function HomePage() {
                 <span className="block">You describe it.</span> FINGO does the work.
               </h2>
               <p className="mt-6 max-w-md text-lg leading-relaxed">
-                FINGO reads your goal, plans the site, writes the files and checks the result in a real browser.
+                FINGO reads your goal, plans the site, writes the files and checks the result.
               </p>
               <p className="mt-4 max-w-md leading-relaxed">
-                This is a demo of one task. FINGO is in early development: today you can create projects and save
-                your goals, and building comes next.
+                This is a demo of one task. FINGO is in early development: today it writes and checks the files of
+                your website. Live preview and download come next.
               </p>
             </div>
             <TaskStack paused={!moving && !reducedMotion} />
