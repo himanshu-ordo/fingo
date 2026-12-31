@@ -4,7 +4,7 @@ Give it a goal. FINGO gets it done.
 
 An agent that plans, writes, previews and tests a website from a description. V1 produces plain HTML, CSS and JavaScript projects.
 
-**Status:** Phase 1 of 10 (project setup) is done. There is no sign-in, AI generation or landing page yet.
+**Status:** Phases 1 and 2 of 10 are done: setup, accounts and projects. AI generation and the full landing page are not built yet.
 
 ## Run it locally
 
@@ -46,11 +46,17 @@ Successful responses are `{"data": ...}`. Failures are `{"error": {"code", "mess
 | --- | --- |
 | `GET /api/v1/health/live` | The process is up |
 | `GET /api/v1/health/ready` | Database and Redis answer. 503 if not. Used as the deploy health check |
+| `GET /api/v1/auth/session` | Who is signed in. Also sets the CSRF cookie |
+| `POST /api/v1/auth/register`, `login`, `logout` | Accounts, using session cookies |
+| `GET`, `POST /api/v1/projects` | List your projects (`?page=`), or create one |
+| `GET`, `DELETE /api/v1/projects/{id}` | View or delete one of your projects |
 | `GET /api/v1/system/status` | Also checks the execution service |
 | `POST /api/v1/system/heartbeats` | Queue a test job for the worker |
 | `GET /api/v1/system/heartbeats/{id}` | Result of that job |
 
 The `/system` endpoints need no sign-in, so they return 404 unless `ENABLE_DIAGNOSTICS` is on. It follows `DEBUG` by default.
+
+Someone else's project answers 404, the same as one that does not exist. `POST`, `DELETE` and other changes need the `X-CSRFToken` header. Sign-up, login and project creation are rate limited.
 
 ## Supabase
 

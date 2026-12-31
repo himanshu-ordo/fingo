@@ -3,15 +3,15 @@
 @theme {
   --font-display: 'Cormorant Garamond Variable', Georgia, serif;
   --font-sans: 'Inter Variable', system-ui, sans-serif;
-  --font-mono: ui-monospace, 'SF Mono', Menlo, monospace;
 
   --color-paper: #f4f3ef;
   --color-ink: #10333a;
   --color-ink-soft: #4a656a;
-  --color-line: #d5dad5;
+  --color-line: #c3cdc9;
   --color-turquoise: #35c2c9;
   --color-teal: #0b6b73;
-  --color-lime: #a4d233;
+  --color-deep: #07303c;
+  --color-lime: #c3e85c;
   --color-coral: #f08a78;
   --color-coral-deep: #a63a28;
 }
@@ -26,5 +26,22 @@
   :focus-visible {
     outline: 2px solid var(--color-teal);
     outline-offset: 3px;
+  }
+
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+}
+
+/* Everything below the waterline: lit from the top centre, darker with depth.
+   The glow fades out at the very top, where the colour has to match the wave. */
+@utility water {
+  color: white;
+  background:
+    radial-gradient(ellipse 60% 13rem at 50% 13rem, rgb(53 194 201 / 0.3), transparent),
+    linear-gradient(#0b6b73, #07303c 46rem);
+
+  & :focus-visible {
+    outline-color: var(--color-lime);
   }
 }

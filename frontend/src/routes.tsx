@@ -1,10 +1,34 @@
 import type { RouteObject } from 'react-router'
+import { GuestOnly, RequireUser, SessionGate } from './features/auth/guards'
+import { AuthPage } from './pages/AuthPage'
 import { HomePage } from './pages/HomePage'
 import { NotFoundPage } from './pages/NotFoundPage'
+import { ProjectPage } from './pages/ProjectPage'
+import { ProjectsPage } from './pages/ProjectsPage'
 import { SystemStatusPage } from './pages/SystemStatusPage'
 
 export const routes: RouteObject[] = [
-  { path: '/', element: <HomePage /> },
+  {
+    element: <SessionGate />,
+    children: [
+      { path: '/', element: <HomePage /> },
+      {
+        element: <GuestOnly />,
+        children: [
+          // Keys, so that one form's text and errors do not carry over to the other.
+          { path: '/login', element: <AuthPage key="login" mode="login" /> },
+          { path: '/register', element: <AuthPage key="register" mode="register" /> },
+        ],
+      },
+      {
+        element: <RequireUser />,
+        children: [
+          { path: '/projects', element: <ProjectsPage /> },
+          { path: '/projects/:id', element: <ProjectPage /> },
+        ],
+      },
+    ],
+  },
   // The endpoints behind this page are switched off in production.
   ...(import.meta.env.DEV ? [{ path: '/status', element: <SystemStatusPage /> }] : []),
   { path: '*', element: <NotFoundPage /> },

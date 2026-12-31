@@ -14,7 +14,7 @@ const LABELS: Record<State, string> = {
 
 const DOTS: Record<State, string> = {
   checking: 'bg-line',
-  ok: 'bg-lime',
+  ok: 'bg-turquoise',
   error: 'bg-coral-deep',
   unknown: 'bg-line',
 }
