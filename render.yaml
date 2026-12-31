@@ -1,0 +1,89 @@
+# Render Blueprint. The worker and the execution service have no free plan on Render.
+# Frankfurt is the closest region to the Supabase project (Ireland).
+services:
+  - type: web
+    name: fingo-ordo
+    runtime: static
+    rootDir: frontend
+    buildCommand: npm ci && npm run build
+    staticPublishPath: ./dist
+    routes:
+      # Same origin for the browser, so session cookies stay first-party.
+      - type: rewrite
+        source: /api/*
+        destination: https://fingo-ordo-api.onrender.com/api/*
+      - type: rewrite
+        source: /*
+        destination: /index.html
+
+  - type: web
+    name: fingo-ordo-api
+    runtime: python
+    plan: free
+    region: frankfurt
+    rootDir: backend
+    # Migrations run here because the free plan has no pre-deploy command.
+    buildCommand: uv sync --frozen --no-dev && uv run --no-sync python manage.py migrate
+    startCommand: uv run --no-sync gunicorn config.wsgi --bind 0.0.0.0:$PORT --workers 2 --access-logfile -
+    healthCheckPath: /api/v1/health/ready
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.13.18
+      - key: SECRET_KEY
+        generateValue: true
+      - key: DATABASE_URL # Asked for once, when the Blueprint is created. Use `make supabase`.
+        sync: false
+      - key: CSRF_TRUSTED_ORIGINS
+        value: https://fingo-ordo.onrender.com
+      - key: REDIS_URL
+        fromService: { type: keyvalue, name: fingo-ordo-redis, property: connectionString }
+      - key: EXECUTION_SERVICE_URL
+        fromService: { type: pserv, name: fingo-ordo-execution, property: hostport }
+      - key: EXECUTION_SERVICE_TOKEN
+        fromService: { type: pserv, name: fingo-ordo-execution, envVarKey: INTERNAL_TOKEN }
+
+  - type: worker
+    name: fingo-ordo-worker
+    runtime: python
+    plan: starter
+    region: frankfurt
+    rootDir: backend
+    buildCommand: uv sync --frozen --no-dev
+    startCommand: uv run --no-sync celery -A config worker --loglevel info --concurrency 2
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.13.18
+      - key: SECRET_KEY
+        fromService: { type: web, name: fingo-ordo-api, envVarKey: SECRET_KEY }
+      - key: DATABASE_URL
+        fromService: { type: web, name: fingo-ordo-api, envVarKey: DATABASE_URL }
+      - key: REDIS_URL
+        fromService: { type: keyvalue, name: fingo-ordo-redis, property: connectionString }
+      - key: EXECUTION_SERVICE_URL
+        fromService: { type: pserv, name: fingo-ordo-execution, property: hostport }
+      - key: EXECUTION_SERVICE_TOKEN
+        fromService: { type: pserv, name: fingo-ordo-execution, envVarKey: INTERNAL_TOKEN }
+
+  # Private: reachable only from the other services, never from the internet.
+  - type: pserv
+    name: fingo-ordo-execution
+    runtime: python
+    plan: starter
+    region: frankfurt
+    rootDir: execution
+    buildCommand: uv sync --frozen --no-dev
+    startCommand: uv run --no-sync uvicorn app.main:create_app --factory --host 0.0.0.0 --port $PORT
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.13.18
+      - key: PORT
+        value: 10000
+      - key: INTERNAL_TOKEN
+        generateValue: true
+
+  - type: keyvalue
+    name: fingo-ordo-redis
+    plan: free
+    region: frankfurt
+    maxmemoryPolicy: noeviction # Queued jobs must never be evicted.
+    ipAllowList: [] # No access from the internet.

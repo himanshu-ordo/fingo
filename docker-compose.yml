@@ -1,0 +1,29 @@
+# Local infrastructure only. In production these are Supabase and Render Key Value.
+# Non-default ports avoid clashing with a Postgres or Redis already on this machine.
+name: fingo
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: fingo
+      POSTGRES_PASSWORD: fingo
+      POSTGRES_DB: fingo
+    ports: ["127.0.0.1:54329:5432"]
+    volumes: ["postgres:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U fingo"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+  redis:
+    image: redis:8-alpine
+    # Matches what Celery needs in production: never evict queued jobs.
+    command: ["redis-server", "--maxmemory", "128mb", "--maxmemory-policy", "noeviction"]
+    ports: ["127.0.0.1:63790:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+volumes:
+  postgres:
