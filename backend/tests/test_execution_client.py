@@ -32,7 +32,8 @@ def test_bad_replies_become_one_error_type(monkeypatch, status, kwargs) -> None:
         execution_client.ping()
 
 
-def test_unreachable_service_becomes_the_same_error(settings) -> None:
-    settings.EXECUTION_SERVICE_URL = "http://127.0.0.1:1"
+@pytest.mark.parametrize("url", ["http://127.0.0.1:1", ""])
+def test_unreachable_or_unconfigured_service_becomes_the_same_error(settings, url) -> None:
+    settings.EXECUTION_SERVICE_URL = url
     with pytest.raises(execution_client.ExecutionServiceError):
         execution_client.ping()

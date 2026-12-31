@@ -11,6 +11,8 @@ class ExecutionServiceError(Exception):
 
 
 def _request(method: str, path: str) -> dict[str, Any]:
+    if not settings.EXECUTION_SERVICE_URL:
+        raise ExecutionServiceError("EXECUTION_SERVICE_URL is not set.")
     try:
         response = httpx.request(
             method,

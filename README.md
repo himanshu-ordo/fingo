@@ -64,9 +64,9 @@ Local development and tests keep using the Postgres in `docker-compose.yml`, so 
 
 ## Deploying to Render
 
-[render.yaml](render.yaml) describes all five services. In Render, choose **New > Blueprint**, pick this repository and paste the Supabase connection string when asked for `DATABASE_URL`. The other secrets are generated.
+[render.yaml](render.yaml) describes the three free services: frontend, API and Redis. In Render, choose **New > Blueprint**, pick this repository and paste the Supabase connection string when asked for `DATABASE_URL`. The other secrets are generated.
 
-- The worker and the execution service have no free plan. The frontend, API and Redis use free plans.
+- The Celery worker and the execution service need a paid plan, so they are not deployed until a phase uses them (4 and 7). Background jobs do not run on Render before then.
 - The free API sleeps after 15 minutes without traffic and takes about a minute to wake.
 - If Render changes a service's address because the name is taken, update the two `onrender.com` addresses in `render.yaml`.
 

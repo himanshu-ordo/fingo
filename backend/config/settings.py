@@ -137,11 +137,12 @@ CELERY_RESULT_BACKEND_TRANSPORT_OPTIONS = {
 
 # --- Internal execution service -----------------------------------------------------
 
-EXECUTION_SERVICE_URL = env.str("EXECUTION_SERVICE_URL")
-if "://" not in EXECUTION_SERVICE_URL:
+# Optional: without a URL, calls to the service fail cleanly and the rest of the API works.
+EXECUTION_SERVICE_URL = env.str("EXECUTION_SERVICE_URL", default="")
+if EXECUTION_SERVICE_URL and "://" not in EXECUTION_SERVICE_URL:
     # Render supplies a bare host:port on its private network.
     EXECUTION_SERVICE_URL = f"http://{EXECUTION_SERVICE_URL}"
-EXECUTION_SERVICE_TOKEN = env.str("EXECUTION_SERVICE_TOKEN")
+EXECUTION_SERVICE_TOKEN = env.str("EXECUTION_SERVICE_TOKEN") if EXECUTION_SERVICE_URL else ""
 EXECUTION_SERVICE_TIMEOUT = env.float("EXECUTION_SERVICE_TIMEOUT", default=3.0)
 
 # --- Internationalisation, static files, logging --------------------------------------

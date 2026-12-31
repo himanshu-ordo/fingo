@@ -1,4 +1,6 @@
-# Render Blueprint. The worker and the execution service have no free plan on Render.
+# Render Blueprint, free services only. The Celery worker and the execution service need a
+# paid plan, so they are added in the phase that first uses them (4 and 7). Their
+# definitions are in the first commit of this file.
 # Frankfurt is the closest region to the Supabase project (Ireland).
 services:
   - type: web
@@ -37,49 +39,6 @@ services:
         value: https://fingo-ordo.onrender.com
       - key: REDIS_URL
         fromService: { type: keyvalue, name: fingo-ordo-redis, property: connectionString }
-      - key: EXECUTION_SERVICE_URL
-        fromService: { type: pserv, name: fingo-ordo-execution, property: hostport }
-      - key: EXECUTION_SERVICE_TOKEN
-        fromService: { type: pserv, name: fingo-ordo-execution, envVarKey: INTERNAL_TOKEN }
-
-  - type: worker
-    name: fingo-ordo-worker
-    runtime: python
-    plan: starter
-    region: frankfurt
-    rootDir: backend
-    buildCommand: uv sync --frozen --no-dev
-    startCommand: uv run --no-sync celery -A config worker --loglevel info --concurrency 2
-    envVars:
-      - key: PYTHON_VERSION
-        value: 3.13.18
-      - key: SECRET_KEY
-        fromService: { type: web, name: fingo-ordo-api, envVarKey: SECRET_KEY }
-      - key: DATABASE_URL
-        fromService: { type: web, name: fingo-ordo-api, envVarKey: DATABASE_URL }
-      - key: REDIS_URL
-        fromService: { type: keyvalue, name: fingo-ordo-redis, property: connectionString }
-      - key: EXECUTION_SERVICE_URL
-        fromService: { type: pserv, name: fingo-ordo-execution, property: hostport }
-      - key: EXECUTION_SERVICE_TOKEN
-        fromService: { type: pserv, name: fingo-ordo-execution, envVarKey: INTERNAL_TOKEN }
-
-  # Private: reachable only from the other services, never from the internet.
-  - type: pserv
-    name: fingo-ordo-execution
-    runtime: python
-    plan: starter
-    region: frankfurt
-    rootDir: execution
-    buildCommand: uv sync --frozen --no-dev
-    startCommand: uv run --no-sync uvicorn app.main:create_app --factory --host 0.0.0.0 --port $PORT
-    envVars:
-      - key: PYTHON_VERSION
-        value: 3.13.18
-      - key: PORT
-        value: 10000
-      - key: INTERNAL_TOKEN
-        generateValue: true
 
   - type: keyvalue
     name: fingo-ordo-redis
