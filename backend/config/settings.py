@@ -8,6 +8,7 @@ import tempfile
 from pathlib import Path
 
 import environ
+from celery.schedules import crontab
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -28,11 +29,9 @@ CSRF_TRUSTED_ORIGINS = env.list("CSRF_TRUSTED_ORIGINS", default=[])
 ENABLE_DIAGNOSTICS = env.bool("ENABLE_DIAGNOSTICS", default=DEBUG)
 
 INSTALLED_APPS = [
-    "django.contrib.admin",
     "django.contrib.auth",
     "django.contrib.contenttypes",
     "django.contrib.sessions",
-    "django.contrib.messages",
     "django.contrib.staticfiles",
     "rest_framework",
     "apps.accounts",
@@ -47,31 +46,17 @@ INSTALLED_APPS = [
 MIDDLEWARE = [
     "apps.core.correlation.CorrelationMiddleware",
     "django.middleware.security.SecurityMiddleware",
+    "apps.core.security.SecurityHeadersMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
-    "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
 
 ROOT_URLCONF = "config.urls"
 WSGI_APPLICATION = "config.wsgi.application"
-
-TEMPLATES = [
-    {
-        "BACKEND": "django.template.backends.django.DjangoTemplates",
-        "APP_DIRS": True,
-        "OPTIONS": {
-            "context_processors": [
-                "django.template.context_processors.request",
-                "django.contrib.auth.context_processors.auth",
-                "django.contrib.messages.context_processors.messages",
-            ],
-        },
-    },
-]
 
 # --- Database (Supabase PostgreSQL) -------------------------------------------
 
@@ -109,6 +94,13 @@ SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_SAMESITE = "Lax"
 # The host terminates TLS at its edge and forwards the original scheme.
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+SECURE_SSL_REDIRECT = not DEBUG
+# The host's own health checks come without HTTPS.
+SECURE_REDIRECT_EXEMPT = [r"^api/v1/health/"]
+# Browsers that were here once use nothing but HTTPS for a year.
+SECURE_HSTS_SECONDS = 0 if DEBUG else 365 * 24 * 60 * 60
+# Subdomains and the preload list are for a domain of our own. This one belongs to the host.
+SILENCED_SYSTEM_CHECKS = ["security.W005", "security.W021"]
 
 # --- API ------------------------------------------------------------------------
 
@@ -121,11 +113,14 @@ REST_FRAMEWORK = {
     "DEFAULT_PAGINATION_CLASS": "apps.core.api.Pagination",
     "PAGE_SIZE": 20,
     "EXCEPTION_HANDLER": "apps.core.api.exception_handler",
+    # For everything that has no limit of its own.
+    "DEFAULT_THROTTLE_CLASSES": ["apps.core.throttling.ApiThrottle"],
     "DEFAULT_THROTTLE_RATES": {
+        "api": "600/min",
         "login_ip": "30/min",
         "login_email": "30/hour",
         # Automated browser tests register many users from one address.
-        "register_ip": "1000/hour" if DEBUG else "20/hour",
+        "register_ip": env.str("REGISTER_LIMIT", default="1000/hour" if DEBUG else "20/hour"),
         "project_create": "1000/hour" if DEBUG else "60/hour",
         # Per user. All users share Google's daily limit: 20 requests per model on the free plan.
         "ai_generate": "1000/day" if DEBUG else "10/day",
@@ -176,8 +171,11 @@ CELERY_BEAT_SCHEDULE = {
         "task": "jobs.relay",
         "schedule": RELAY_SECONDS,
         "options": {"expires": RELAY_SECONDS},
-    }
+    },
+    "jobs-clean": {"task": "jobs.clean", "schedule": crontab(hour=3, minute=30)},
 }
+# Touched every few seconds as long as the worker does its work. Empty turns that off.
+WORKER_ALIVE_FILE = env.str("WORKER_ALIVE_FILE", default="")
 CELERY_BEAT_SCHEDULE_FILENAME = str(Path(tempfile.gettempdir()) / "fingo-celerybeat")
 # Fail fast when Redis is down, so an API request returns 503 instead of hanging.
 CELERY_BROKER_TRANSPORT_OPTIONS = {"socket_connect_timeout": 2, "socket_timeout": 5}

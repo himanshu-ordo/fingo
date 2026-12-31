@@ -10,6 +10,7 @@ import logging
 import os
 import signal
 import sys
+from pathlib import Path
 
 from tester.sandbox import sandbox_works
 
@@ -62,6 +63,36 @@ async def _browse(request: bytes) -> bytes:
         except (ProcessLookupError, PermissionError):
             pass
         await process.wait()
+        await asyncio.to_thread(give_memory_back)
+
+
+def give_memory_back() -> None:
+    """Linux keeps the files of the browser in memory for the next start. That is 300 MB, which the
+    host counts and charges for all month, and starting without them takes only a moment longer."""
+    folder = os.environ.get("PLAYWRIGHT_BROWSERS_PATH")
+    if not folder or not hasattr(os, "posix_fadvise"):
+        return
+    for path in Path(folder).rglob("*"):
+        if path.is_symlink() or not path.is_file():
+            continue
+        try:
+            file = os.open(path, os.O_RDONLY)
+        except OSError:
+            continue
+        try:
+            os.posix_fadvise(file, 0, 0, os.POSIX_FADV_DONTNEED)
+        finally:
+            os.close(file)
+    logger.info("Memory in use after the test: %s", memory_in_use())
+
+
+def memory_in_use(folder: Path = Path("/sys/fs/cgroup")) -> str:
+    try:
+        total = int((folder / "memory.current").read_text())
+        parts = dict(line.split() for line in (folder / "memory.stat").read_text().splitlines())
+        return f"{total >> 20} MB, of which {int(parts['file']) >> 20} MB are files"
+    except (OSError, ValueError, KeyError):
+        return "unknown"
 
 
 async def main() -> None:

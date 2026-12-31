@@ -9,7 +9,7 @@ from rest_framework.response import Response
 
 from apps.core import storage
 from apps.core.api import ServiceUnavailable, success
-from apps.core.throttling import UserThrottle
+from apps.core.throttling import ApiThrottle, Throttle, UserThrottle
 from apps.jobs.views import idempotency_key, job_data
 from apps.projects import files
 from apps.projects.models import Project
@@ -27,8 +27,8 @@ class TestThrottle(UserThrottle):
 
 
 class TestListView(ProjectFilesView):
-    def get_throttles(self) -> list[UserThrottle]:
-        return [TestThrottle()] if self.request.method == "POST" else []
+    def get_throttles(self) -> list[Throttle]:
+        return [TestThrottle()] if self.request.method == "POST" else [ApiThrottle()]
 
     def get(self, request: Request, project_id: UUID) -> Response:
         """What the test panel needs: the newest test, and the newest report there is."""

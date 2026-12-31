@@ -44,10 +44,11 @@ test('two tabs cannot silently overwrite each other', async ({ page, context }) 
   await tab.getByRole('button', { name: 'index.html' }).click()
   await tab.getByLabel('Text of index.html').fill('theirs')
   await tab.getByRole('button', { name: 'Save', exact: true }).click()
-  await expect(tab.getByRole('button', { name: 'Save', exact: true })).toBeDisabled()
+  await expect(tab.getByText('Not saved', { exact: true })).toBeHidden()
 
   // Unsaved text survives a look at another file, and still counts as based on the old version.
   await page.getByRole('button', { name: 'other.html' }).click()
+  await expect(page.getByLabel('Text of other.html')).toBeVisible()
   await page.getByRole('button', { name: 'index.html' }).click()
   await expect(page.getByLabel('Text of index.html')).toHaveText('mine')
   await expect(page.getByRole('alert')).toContainText('changed somewhere else')

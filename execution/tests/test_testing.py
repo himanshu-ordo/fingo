@@ -2,6 +2,7 @@
 
 import asyncio
 import base64
+import os
 import socket
 import threading
 import time
@@ -152,3 +153,27 @@ def test_pages_hear_what_is_wrong_in_their_own_script_files(service: str) -> Non
         service, index_html=f"{HEAD}<h1>Hi</h1>{listen}<script src='a.js'></script>", a_js="lost()"
     )
     assert report["pages"][0]["title"] == "Uncaught ReferenceError: lost is not def"
+
+
+def test_the_browsers_files_leave_the_memory(monkeypatch, tmp_path) -> None:
+    (tmp_path / "chrome").mkdir()
+    (tmp_path / "chrome/program").write_bytes(b"x")
+    (tmp_path / "link").symlink_to(tmp_path / "nowhere")
+    dropped = []
+    monkeypatch.setenv("PLAYWRIGHT_BROWSERS_PATH", str(tmp_path))
+    monkeypatch.setattr(os, "POSIX_FADV_DONTNEED", 4, raising=False)
+    monkeypatch.setattr(
+        os,
+        "posix_fadvise",
+        lambda file, *rest: dropped.append((os.fstat(file).st_size, *rest)),
+        raising=False,
+    )
+    serve.give_memory_back()
+    assert dropped == [(1, 0, 0, 4)]
+
+
+def test_the_memory_in_use_is_logged(tmp_path) -> None:
+    assert serve.memory_in_use(tmp_path) == "unknown"
+    (tmp_path / "memory.current").write_text(f"{300 << 20}\n")
+    (tmp_path / "memory.stat").write_text(f"anon 5\nfile {20 << 20}\n")
+    assert serve.memory_in_use(tmp_path) == "300 MB, of which 20 MB are files"

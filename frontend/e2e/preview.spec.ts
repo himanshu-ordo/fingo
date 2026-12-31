@@ -32,7 +32,7 @@ test('the website inside cannot reach FINGO', async ({ page }) => {
       top: () => { if (top === window) return 'alone'; top.location.href = 'about:blank' },
       cookie: () => document.cookie || 'none',
       frame: () => { if (origin !== 'null') return 'has an origin'; throw 0 },
-      session: async () => (await fetch('http://localhost:5173/api/v1/auth/session', { credentials: 'include' })).text(),
+      session: async () => (await fetch('${new URL(page.url()).origin}/api/v1/auth/session', { credentials: 'include' })).text(),
       internal: async () => (await fetch('/internal/v1/ping')).text(),
       worker: async () => { await navigator.serviceWorker.register('/frame.js') },
     }

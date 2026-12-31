@@ -1,0 +1,64 @@
+# Production on this machine: the real image and settings, but its own empty database, sample
+# answers instead of the AI, and the storage bucket for development. Used by scripts/rehearse.
+name: fingo-rehearsal
+x-backend: &backend
+  build: .
+  image: fingo:rehearsal
+  depends_on:
+    postgres: { condition: service_healthy }
+    redis: { condition: service_healthy }
+  environment: &environment
+    SECRET_KEY: rehearsal-0123456789-abcdefghijklmnopqrstuvwxyz-0123456789
+    DATABASE_URL: postgresql://fingo:fingo@postgres:5432/fingo?sslmode=disable
+    REDIS_URL: redis://redis:6379/0
+    ALLOWED_HOSTS: localhost
+    CSRF_TRUSTED_ORIGINS: http://localhost:9000
+    REGISTER_LIMIT: 1000/hour
+    AI_PROVIDER: mock
+    SUPABASE_URL: ${SUPABASE_URL}
+    SUPABASE_SECRET_KEY: ${SUPABASE_SECRET_KEY}
+    SUPABASE_STORAGE_BUCKET: ${SUPABASE_STORAGE_BUCKET}
+    EXECUTION_SERVICE_URL: http://worker:8100
+    EXECUTION_SERVICE_TOKEN: ${EXECUTION_SERVICE_TOKEN}
+    PREVIEW_URL: http://127.0.0.1:9100
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment: { POSTGRES_USER: fingo, POSTGRES_PASSWORD: fingo }
+    tmpfs: [/var/lib/postgresql/data]
+    healthcheck: { test: [CMD-SHELL, pg_isready -U fingo -h 127.0.0.1], interval: 1s, retries: 30 }
+  redis:
+    image: redis:8-alpine
+    healthcheck: { test: [CMD, redis-cli, ping], interval: 1s, retries: 30 }
+  migrate:
+    <<: *backend
+    command: as-user fingo python manage.py migrate --noinput
+  app:
+    <<: *backend
+    depends_on: { migrate: { condition: service_completed_successfully } }
+    mem_limit: 1g
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request as u; u.urlopen(u.Request('http://127.0.0.1:8000/api/v1/health/ready', headers={'Host': 'localhost'}))"]
+      interval: 2s
+      retries: 30
+  # Tells the app that HTTPS was used, as the real host does.
+  host:
+    image: caddy:2-alpine
+    depends_on: { app: { condition: service_healthy } }
+    command: [caddy, reverse-proxy, --from, "http://:80", --to, "app:8000", --header-up, "X-Forwarded-Proto: https"]
+    ports: ["127.0.0.1:9000:80"]
+  worker:
+    <<: *backend
+    depends_on: { migrate: { condition: service_completed_successfully } }
+    command: start-worker
+    ports: ["127.0.0.1:9100:8100"]
+    mem_limit: 1g
+    environment:
+      <<: *environment
+      INTERNAL_TOKEN: ${EXECUTION_SERVICE_TOKEN}
+      APP_ORIGIN: http://localhost:9000
+      PUBLIC_HOST: 127.0.0.1
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request as u; u.urlopen('http://127.0.0.1:8100/health/live')"]
+      interval: 2s
+      retries: 30

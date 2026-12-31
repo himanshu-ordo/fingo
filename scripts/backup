@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Saves the whole production database to backups/, a folder that Git ignores.
+# To put one back into an empty database: pg_restore --no-owner --dbname "$DATABASE_URL" <file>
+# (It says that the schema "public" already exists. That is fine.)
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+env_file="${1:-backend/.env.supabase}"
+[[ -f "$env_file" ]] || { echo "$env_file does not exist. See 'Production database' in the README."; exit 1; }
+mkdir -p backups
+chmod 700 backups
+file="backups/fingo-$(date +%Y%m%d-%H%M%S).dump"
+trap 'rm -f "$file.part"' EXIT
+
+# The address holds the password, so it goes in through a file and never onto a command line.
+umask 077
+docker run --rm --network "${BACKUP_NETWORK:-bridge}" --env-file "$env_file" postgres:17-alpine \
+  sh -c 'pg_dump --format custom --no-owner --no-privileges --schema public "$DATABASE_URL"' > "$file.part"
+docker run --rm -i postgres:17-alpine pg_restore --list < "$file.part" > /dev/null
+mv "$file.part" "$file"
+echo "Saved $file ($(du -h "$file" | cut -f1 | tr -d ' '))"

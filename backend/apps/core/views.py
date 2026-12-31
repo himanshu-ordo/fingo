@@ -32,6 +32,7 @@ TASK_STATUS = {
 class PublicView(APIView):
     authentication_classes = []
     permission_classes = [AllowAny]
+    throttle_classes = []
 
 
 class LivenessView(PublicView):
@@ -42,7 +43,7 @@ class LivenessView(PublicView):
 
 
 class ReadinessView(PublicView):
-    """The process can serve traffic. Used as the Render health check.
+    """The process can serve traffic. Used as the host's health check.
 
     The execution service is left out on purpose: an outage there must not take
     the whole API out of rotation.

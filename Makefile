@@ -1,4 +1,4 @@
-.PHONY: setup supabase storage gemini infra migrate dev test test-integration e2e lint
+.PHONY: backup rehearsal setup supabase storage gemini infra migrate dev test test-integration e2e lint
 
 setup:            ## Install dependencies and create local .env files
 	./scripts/setup-env.sh
@@ -34,6 +34,12 @@ test-integration: infra  ## A real Celery worker against real Redis and Postgres
 
 e2e:              ## Browser test through every service (needs `make dev` running)
 	cd frontend && npm run e2e
+
+backup:           ## Save the production database to backups/ on this machine
+	./scripts/backup
+
+rehearsal:        ## The production image and settings, with every browser test against them
+	./scripts/rehearse
 
 lint:
 	cd backend && uv run ruff check . ../scripts && uv run ruff format --check . ../scripts

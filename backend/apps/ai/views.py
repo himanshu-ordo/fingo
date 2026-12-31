@@ -6,7 +6,7 @@ from rest_framework.response import Response
 
 from apps.ai import generate, providers
 from apps.core.api import ServiceUnavailable, success
-from apps.core.throttling import UserThrottle
+from apps.core.throttling import ApiThrottle, Throttle, UserThrottle
 from apps.jobs.views import idempotency_key, job_data
 from apps.projects.views import ProjectFilesView
 
@@ -26,8 +26,8 @@ class GenerateThrottle(UserThrottle):
 
 
 class GenerationListView(ProjectFilesView):
-    def get_throttles(self) -> list[UserThrottle]:
-        return [GenerateThrottle()] if self.request.method == "POST" else []
+    def get_throttles(self) -> list[Throttle]:
+        return [GenerateThrottle()] if self.request.method == "POST" else [ApiThrottle()]
 
     def get(self, request: Request, project_id: UUID) -> Response:
         """What the build panel needs. `recent` are jobs, newest first."""

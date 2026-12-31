@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Builds the production image, runs it with production settings, and tests it in a browser.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+compose() { docker compose --env-file backend/.env -f docker-compose.rehearsal.yml "$@"; }
+trap 'compose down --volumes --remove-orphans >/dev/null 2>&1' EXIT
+
+compose up --build --detach --wait host worker
+
+# Neither the preview service nor the test browser may read what the worker knows.
+for user in preview tester; do
+  compose exec -T worker env -i PATH=/usr/local/bin:/usr/bin:/bin as-user "$user" sh -c '
+    if cat /proc/[0-9]*/environ 2>/dev/null | grep -aqE "SECRET_KEY|DATABASE_URL"; then
+      echo "$(id -un) can read the secrets of the worker"; exit 1
+    fi
+    if touch /app/x /execution/x 2>/dev/null; then echo "$(id -un) can change our code"; exit 1; fi
+    grep -q "CapEff:.0000000000000000" /proc/self/status'
+  echo "$user: locked in"
+done
+
+(cd frontend && E2E_URL=http://localhost:9000 npx playwright test "$@")

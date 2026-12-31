@@ -15,7 +15,7 @@ from rest_framework.views import APIView
 
 from apps.core import storage
 from apps.core.api import ServiceUnavailable, success
-from apps.core.throttling import UserThrottle
+from apps.core.throttling import ApiThrottle, Throttle, UserThrottle
 from apps.jobs import service as jobs
 from apps.jobs.views import JobCreateThrottle, idempotency_key, job_data
 from apps.projects import files, paths, previews, snapshots
@@ -45,8 +45,8 @@ class ProjectCreateThrottle(UserThrottle):
 
 
 class ProjectListView(APIView):
-    def get_throttles(self) -> list[UserThrottle]:
-        return [ProjectCreateThrottle()] if self.request.method == "POST" else []
+    def get_throttles(self) -> list[Throttle]:
+        return [ProjectCreateThrottle()] if self.request.method == "POST" else [ApiThrottle()]
 
     def get(self, request: Request) -> Response:
         paginator: BasePagination = api_settings.DEFAULT_PAGINATION_CLASS()
@@ -84,8 +84,8 @@ class ProjectFilesView(APIView):
     def project(self) -> Project:
         return get_object_or_404(projects_of(self.request), pk=self.kwargs["project_id"])
 
-    def get_throttles(self) -> list[UserThrottle]:
-        return [] if self.request.method == "GET" else [FileWriteThrottle()]
+    def get_throttles(self) -> list[Throttle]:
+        return [ApiThrottle()] if self.request.method == "GET" else [FileWriteThrottle()]
 
 
 class FileListView(ProjectFilesView):
@@ -104,7 +104,7 @@ class FileListView(ProjectFilesView):
 class FileUploadView(ProjectFilesView):
     parser_classes = [MultiPartParser]
 
-    def get_throttles(self) -> list[UserThrottle]:
+    def get_throttles(self) -> list[Throttle]:
         return [FileUploadThrottle()]
 
     def initial(self, request: Request, *args: Any, **kwargs: Any) -> None:
@@ -142,7 +142,7 @@ class FileDetailView(ProjectFilesView):
 class ProjectCheckView(ProjectFilesView):
     """Looks for mistakes in the files, such as links to files that do not exist."""
 
-    def get_throttles(self) -> list[UserThrottle]:
+    def get_throttles(self) -> list[Throttle]:
         return [JobCreateThrottle()]
 
     def post(self, request: Request, project_id: UUID) -> Response:
@@ -160,7 +160,7 @@ class PreviewThrottle(UserThrottle):
 
 
 class ProjectPreviewView(ProjectFilesView):
-    def get_throttles(self) -> list[UserThrottle]:
+    def get_throttles(self) -> list[Throttle]:
         return [PreviewThrottle()]
 
     def post(self, request: Request, project_id: UUID) -> Response:

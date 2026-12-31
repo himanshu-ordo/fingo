@@ -10,3 +10,4 @@
 backend/tests
 frontend/e2e
 execution/tests
+**/backups

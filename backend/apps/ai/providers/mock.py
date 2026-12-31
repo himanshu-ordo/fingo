@@ -44,6 +44,7 @@ def _website(message: str) -> dict[str, Any]:
                 "path": "index.html",
                 "content": '<!doctype html>\n<html lang="en">\n<head>\n'
                 '<meta charset="utf-8">\n<title>Sample</title>\n'
+                '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
                 '<link rel="stylesheet" href="css/style.css">\n</head>\n<body>\n'
                 f"<h1>{title}</h1>\n<button>Say hello</button>\n"
                 '<script src="js/script.js"></script>\n</body>\n</html>\n',

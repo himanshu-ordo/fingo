@@ -26,5 +26,6 @@ export async function createFile(page: Page, path: string, text: string) {
   await page.getByRole('button', { name: 'Create file' }).click()
   await page.getByLabel(`Text of ${path}`).fill(text)
   await page.getByRole('button', { name: 'Save', exact: true }).click()
-  await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeDisabled()
+  // The button is off while it saves, too.
+  await expect(page.getByText('Not saved', { exact: true })).toBeHidden()
 }

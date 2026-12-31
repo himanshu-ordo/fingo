@@ -4,6 +4,10 @@
 # named here, so they never see the keys of the database, the storage or the AI.
 set -euo pipefail
 
+# Touched every 15 seconds by a worker that does its work.
+export WORKER_ALIVE_FILE=/home/fingo/alive
+as-user fingo touch "$WORKER_ALIVE_FILE"
+
 as-user fingo celery -A config worker --beat --concurrency 2 --loglevel INFO &
 worker=$!
 (
@@ -24,11 +28,22 @@ preview=$!
 ) &
 tester=$!
 
+# A worker can also hang without ending. No job may take longer than 10 minutes, so after 20
+# something is wrong.
+(
+  while sleep 60; do
+    [[ -n "$(find "$WORKER_ALIVE_FILE" -mmin -20)" ]] || { echo "The worker hangs"; exit 1; }
+  done
+) &
+watchdog=$!
+
 # Celery finishes its jobs after a TERM, so wait for it.
-trap 'kill -TERM "$worker" "$preview" "$tester" 2>/dev/null || true' TERM INT
+trap 'kill -TERM "$worker" "$preview" "$tester" "$watchdog" 2>/dev/null || true' TERM INT
 code=0
-wait -n "$worker" "$preview" "$tester" || code=$?
+wait -n "$worker" "$preview" "$tester" "$watchdog" || code=$?
 # One of them ended. Stop the others too, and let the host start all of them again.
-kill -TERM "$worker" "$preview" "$tester" 2>/dev/null || true
-wait "$worker" "$preview" "$tester" 2>/dev/null || true
+kill -TERM "$worker" "$preview" "$tester" "$watchdog" 2>/dev/null || true
+# One that hangs does not listen, so it does not get to decide. Its jobs run again later.
+(sleep 60; kill -KILL "$worker" "$preview" "$tester" 2>/dev/null) &
+wait "$worker" "$preview" "$tester" "$watchdog" 2>/dev/null || true
 exit "$code"

@@ -1,11 +1,14 @@
 import hashlib
 import logging
+from typing import TYPE_CHECKING
 
 import redis
 from django.conf import settings
 from rest_framework.request import Request
 from rest_framework.throttling import SimpleRateThrottle
-from rest_framework.views import APIView
+
+if TYPE_CHECKING:  # Django REST framework loads this file while it loads that one.
+    from rest_framework.views import APIView
 
 logger = logging.getLogger(__name__)
 
@@ -16,7 +19,7 @@ class Throttle(SimpleRateThrottle):
     Losing the limit for a while is better than locking everyone out.
     """
 
-    def allow_request(self, request: Request, view: APIView) -> bool:
+    def allow_request(self, request: Request, view: "APIView") -> bool:
         try:
             return super().allow_request(request, view)
         except redis.RedisError:
@@ -30,11 +33,22 @@ class Throttle(SimpleRateThrottle):
 
 
 class IpThrottle(Throttle):
-    def get_cache_key(self, request: Request, view: APIView) -> str:
+    def get_cache_key(self, request: Request, view: "APIView") -> str:
         forwarded = request.META.get("HTTP_X_REAL_IP") if settings.TRUST_X_REAL_IP else None
         return self.key(forwarded or request.META.get("REMOTE_ADDR", ""))
 
 
 class UserThrottle(Throttle):
-    def get_cache_key(self, request: Request, view: APIView) -> str:
+    def get_cache_key(self, request: Request, view: "APIView") -> str:
         return self.key(str(request.user.pk))
+
+
+class ApiThrottle(IpThrottle):
+    """Far more than anyone needs who uses the app. By person, or by address if nobody signed in."""
+
+    scope = "api"
+
+    def get_cache_key(self, request: Request, view: "APIView") -> str:
+        if request.user and request.user.is_authenticated:
+            return self.key(str(request.user.pk))
+        return super().get_cache_key(request, view)

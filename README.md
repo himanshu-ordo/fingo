@@ -4,7 +4,7 @@ Give it a goal. FINGO gets it done.
 
 An agent that builds and changes a website from a description. V1 produces plain HTML, CSS and JavaScript projects.
 
-**Status:** Phases 1 to 9 of 10 are done: setup, accounts and projects, project files, background jobs, AI generation, the code editor with versions, the preview, tests in a real browser, and the ZIP download. FINGO can build a website, change it, show it, test it and pack it. The final hardening is still to come.
+**Status:** All ten phases are done. FINGO can build a website, change it, show it, test it and pack it. [What V1 does not have](#what-v1-does-not-have) is at the end.
 
 ## Run it locally
 
@@ -22,6 +22,8 @@ Open <http://localhost:5173/status>. All five rows should say "Working".
 | `make test` | Unit tests for all three codebases |
 | `make test-integration` | A real Celery worker against real Redis and Postgres |
 | `make e2e` | Browser test through every service (needs `AI_PROVIDER=mock make dev` running, and `make storage` once) |
+| `make rehearsal` | Builds the production image, runs it with production settings and repeats the browser tests against it |
+| `make backup` | Saves the production database to `backups/` on this machine |
 | `make lint` | Ruff, oxlint and the TypeScript compiler |
 | `make gemini` | Check a Gemini API key and switch local work from sample pages to the real AI |
 
@@ -70,7 +72,7 @@ Successful responses are `{"data": ...}`. Failures are `{"error": {"code", "mess
 
 The `/system` endpoints need no sign-in, so they return 404 unless `ENABLE_DIAGNOSTICS` is on. It follows `DEBUG` by default.
 
-Someone else's project answers 404, the same as one that does not exist. `POST`, `DELETE` and other changes need the `X-CSRFToken` header. Sign-up, login, project creation and builds are rate limited.
+Someone else's project answers 404, the same as one that does not exist. `POST`, `DELETE` and other changes need the `X-CSRFToken` header. A request that the database cannot answer gets 503.
 
 ## AI
 
@@ -166,6 +168,25 @@ make storage
 
 This asks for a Supabase **secret key** (`sb_secret_…`) and creates two private buckets: `fingo-assets` for production and `fingo-assets-dev` for local work and the browser tests. Images, videos and fonts go there, and browsers get links that work for ten minutes. Text files are stored in Postgres. Which files are allowed, and how large they may be, is in [backend/apps/projects/paths.py](backend/apps/projects/paths.py).
 
+## Security
+
+- **Ownership.** Every query starts from the signed-in user. [backend/tests/test_hardening.py](backend/tests/test_hardening.py) finds all endpoints by itself and tries each one signed out and as someone else, so a new one without a check fails the tests.
+- **HTTPS only.** Plain HTTP is sent on to HTTPS, browsers remember that for a year, and cookies are never sent without it. Django's own deployment check runs in the tests and must be free of warnings.
+- **Content Security Policy.** The app's pages run only scripts from their own address, load pictures only from Supabase Storage, and show only the preview in a frame. No other website can put FINGO in a frame. See [backend/apps/core/security.py](backend/apps/core/security.py).
+- **Limits.** Sign-up, login and everything behind them have one, for each user or, before the sign-in, for each address. The numbers are in `REST_FRAMEWORK` in [backend/config/settings.py](backend/config/settings.py). They are counted in Redis. `REGISTER_LIMIT` sets the one for new accounts.
+- **Uploads** are checked by their content and not only by their name, and have limits for each file and project.
+- **No admin site.** The project does not use Django's, so it is not there to attack.
+- **Generated code** never runs next to a secret, see [Preview](#preview) and [Tests](#tests).
+
+## Operations
+
+- **Logs.** Every line carries the correlation ID of its request. Look one up with `railway logs --service worker | grep <id>`. Each night the worker logs how many jobs failed that day.
+- **Health.** Railway puts a new version online only after its health check passes. A free service such as UptimeRobot can watch `/api/v1/health/live`, but it wakes the app each time, and awake all month it costs more than the free $5.
+- **A stuck worker.** The worker touches `WORKER_ALIVE_FILE` every 15 seconds. If it has not for 20 minutes, the container ends itself and Railway starts it again. Its jobs continue.
+- **Housekeeping.** Each night the worker deletes expired sessions, and jobs that ended more than 30 days ago.
+- **Backups.** Supabase's free plan has none, so run `make backup` now and then, and always before a risky change. The file holds personal data. It does not have the images, which are in Supabase Storage.
+- **Going back.** The Railway dashboard can put an earlier deployment back online with "Rollback". It does not undo migrations.
+
 ## Deployment
 
 FINGO runs on [Railway](https://railway.com), whose Free plan needs no payment card. The [Dockerfile](Dockerfile) packages Django with the built React app, and [.railway/railway.ts](.railway/railway.ts) describes the services, migrations and health check.
@@ -197,3 +218,11 @@ Live at <https://fingo-production-d8482b14.up.railway.app>. Pushing to GitHub do
 - **The sea is one WebGL shader** in `frontend/src/features/ocean/`, shared by the landing page and, slightly blurred, the background of every other page. It has no animation library and no video. It stops when the tab is hidden, lowers its resolution on slow devices, stays still for people who prefer reduced motion, and is replaced by a plain background without WebGL or a graphics chip.
 - **No idle connections.** The app closes its database and Redis connections after each request. Redis checks on open ones every few minutes, and that would keep the app from sleeping.
 - **Django 5.2 LTS** rather than 6.1, for its longer support window.
+
+## What V1 does not have
+
+- A way to reset a forgotten password or confirm an email address. Both need an email service.
+- A button to delete an account.
+- Thumbnails, or any other processing of uploaded images and videos.
+- More than one website test at a time, because the free plan allows 1 GB of memory.
+- Automatic deployments and backups.
