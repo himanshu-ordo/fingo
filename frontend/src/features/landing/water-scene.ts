@@ -198,6 +198,8 @@ export class WaterScene {
 
   private measure() {
     const { canvas, gl, layout } = this
+    // The page can be gone already: a last resize arrives while React is leaving it.
+    if (!layout.heading.isConnected) return
     this.size = { width: canvas.clientWidth || 1, height: canvas.clientHeight || 1 }
     const sharpness = Math.min(devicePixelRatio || 1, 1.5)
     this.scale = sharpness * QUALITY_STEPS[this.quality]

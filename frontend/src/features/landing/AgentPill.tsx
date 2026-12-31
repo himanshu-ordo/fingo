@@ -23,7 +23,7 @@ export function AgentPill() {
         </svg>
         FINGO agent
       </p>
-      <p className="font-mono text-xs text-white">agent/fingo</p>
+      <p className="rounded-full bg-ink/70 px-2.5 py-1 font-mono text-xs text-white">agent/fingo</p>
     </div>
   )
 }
