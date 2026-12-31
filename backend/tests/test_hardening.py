@@ -4,6 +4,7 @@ import logging
 import os
 import subprocess
 import sys
+import time
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
@@ -11,6 +12,7 @@ from pathlib import Path
 from uuid import uuid4
 
 import pytest
+import redis
 from django.contrib.sessions.models import Session
 from django.db import OperationalError, connection
 from django.urls import URLPattern, URLResolver, get_resolver, reverse
@@ -19,7 +21,7 @@ from rest_framework.test import APIClient
 
 from apps.accounts.models import User
 from apps.ai.models import Generation
-from apps.core import security
+from apps.core import cache, security
 from apps.core.throttling import ApiThrottle
 from apps.exports.models import Export
 from apps.jobs import housekeeping
@@ -234,3 +236,36 @@ def test_unknown_ids_are_not_errors(ids) -> None:
     client.force_login(User.objects.get())
     for url in (f"projects/{uuid4()}", f"jobs/{uuid4()}", "projects/1", "projects/%00"):
         assert client.get(f"/api/v1/{url}").status_code == 404
+
+
+def test_redis_connections_are_shared_and_end_when_it_is_quiet(db, settings, monkeypatch) -> None:
+    server = redis.from_url(settings.REDIS_URL)
+
+    def opened() -> int:
+        return server.info("stats")["total_connections_received"]
+
+    def still_open() -> int:
+        return server.info("clients")["connected_clients"]
+
+    def request() -> None:
+        # Django makes one of these for each thread.
+        one = cache.RedisCache(settings.REDIS_URL, {})
+        one.get("fingo-test")
+        assert jobs.send(uuid4())
+        one.close()
+
+    monkeypatch.setattr(cache, "QUIET_SECONDS", 0.5)
+    # The setup of the tests may have used the cache, and be waiting for the normal time.
+    monkeypatch.setattr(cache, "_waiting", False)
+    start, before = still_open(), opened()
+    for _ in range(5):
+        request()
+    assert still_open() > start
+    assert opened() - before <= 3
+
+    deadline = time.monotonic() + 5
+    while still_open() > start and time.monotonic() < deadline:
+        time.sleep(0.1)
+    assert still_open() == start
+    request()  # And they come back.
+    assert still_open() > start

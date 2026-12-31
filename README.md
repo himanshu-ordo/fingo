@@ -216,7 +216,7 @@ Live at <https://fingo-production-d8482b14.up.railway.app>. Pushing to GitHub do
 - **AI answers are untrusted input.** Real answers have been valid JSON marked as finished with a page that stopped in the middle of a tag, so completeness is checked and not assumed.
 - **CodeMirror is loaded on demand.** It is larger than the rest of the app together, so it comes only when someone opens a text file.
 - **The sea is one WebGL shader** in `frontend/src/features/ocean/`, shared by the landing page and, slightly blurred, the background of every other page. It has no animation library and no video. It stops when the tab is hidden, lowers its resolution on slow devices, stays still for people who prefer reduced motion, and is replaced by a plain background without WebGL or a graphics chip.
-- **No idle connections.** The app closes its database and Redis connections after each request. Redis checks on open ones every few minutes, and that would keep the app from sleeping.
+- **No idle connections.** Opening a Redis connection takes half a second on the host, so requests share them. 30 seconds after the last request the app closes them, because Redis checks on open ones every few minutes, and that would keep the app from sleeping. See [backend/apps/core/cache.py](backend/apps/core/cache.py).
 - **Django 5.2 LTS** rather than 6.1, for its longer support window.
 
 ## What V1 does not have

@@ -150,8 +150,6 @@ CACHES = {
 }
 
 CELERY_BROKER_URL = REDIS_URL
-# The site opens a connection when it sends a job, and keeps none. See apps.core.cache.
-CELERY_BROKER_POOL_LIMIT = 0
 CELERY_RESULT_BACKEND = REDIS_URL
 CELERY_TASK_SERIALIZER = "json"
 CELERY_RESULT_SERIALIZER = "json"
