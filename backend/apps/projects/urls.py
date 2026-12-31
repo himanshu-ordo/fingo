@@ -17,6 +17,7 @@ urlpatterns = [
         views.FileDetailView.as_view(),
         name="file-detail",
     ),
+    path("projects/<uuid:project_id>/preview", views.ProjectPreviewView.as_view(), name="preview"),
     path(
         "projects/<uuid:project_id>/snapshots",
         views.SnapshotListView.as_view(),

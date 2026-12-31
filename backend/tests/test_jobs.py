@@ -300,7 +300,7 @@ def test_files_are_removed_from_storage_even_if_it_is_down_at_first(
     with django_capture_on_commit_callbacks(execute=True):
         assert api.delete(f"/api/v1/projects/{project.pk}").status_code == 204
     broker.work()
-    job = Job.objects.get()
+    job = Job.objects.get(kind="storage.delete")
     assert (job.status, job.owner) == ("queued", None)
     monkeypatch.setattr(storage, "delete", deleted.extend)
     make_due(job)

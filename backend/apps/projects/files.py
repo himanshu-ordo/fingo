@@ -10,6 +10,7 @@ from dataclasses import asdict, dataclass
 from typing import Any
 from uuid import UUID
 
+from django.conf import settings
 from django.core.files.uploadedfile import UploadedFile
 from django.db import transaction
 from django.db.models import QuerySet
@@ -187,8 +188,11 @@ def delete_project(project: Project) -> None:
             _stored(SnapshotFile.objects.filter(snapshot__project=project))
         )
         keys = [key for key, _ in keys]
+        project_id = str(project.pk)
         project.delete()
         delete_from_storage(keys)
+        if settings.EXECUTION_SERVICE_URL:
+            jobs.enqueue("preview.close", {"project_id": project_id})
 
 
 def release(project: Project, keys: Sequence[str]) -> None:

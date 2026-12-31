@@ -1,0 +1,8 @@
+#!/bin/sh
+# as-user <user> <command>…: runs a command as that user, with no way back to root.
+set -eu
+user=$1
+shift
+export HOME="/home/$user"
+exec setpriv --reuid "$user" --regid "$user" --clear-groups --no-new-privs \
+  --inh-caps=-all --bounding-set=-all -- "$@"

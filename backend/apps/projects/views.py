@@ -18,7 +18,7 @@ from apps.core.api import ServiceUnavailable, success
 from apps.core.throttling import UserThrottle
 from apps.jobs import service as jobs
 from apps.jobs.views import JobCreateThrottle, idempotency_key, job_data
-from apps.projects import files, paths, snapshots
+from apps.projects import files, paths, previews, snapshots
 from apps.projects.models import Project, ProjectFile, Snapshot
 from apps.projects.serializers import (
     FileChangeSerializer,
@@ -153,6 +153,19 @@ class ProjectCheckView(ProjectFilesView):
             idempotency_key=idempotency_key(request),
         )
         return success(job_data(job), status.HTTP_202_ACCEPTED)
+
+
+class PreviewThrottle(UserThrottle):
+    scope = "preview"
+
+
+class ProjectPreviewView(ProjectFilesView):
+    def get_throttles(self) -> list[UserThrottle]:
+        return [PreviewThrottle()]
+
+    def post(self, request: Request, project_id: UUID) -> Response:
+        """Show the saved files. The address stays the same while the preview is open."""
+        return success(previews.show(self.project()))
 
 
 class SnapshotsView(ProjectFilesView):

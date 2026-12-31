@@ -129,6 +129,7 @@ REST_FRAMEWORK = {
         "ai_generate": "1000/day" if DEBUG else "10/day",
         "job_create": "60/min",
         "file_write": "240/min",
+        "preview": "120/min",
         "file_upload": "1000/hour" if DEBUG else "100/hour",
     },
 }
@@ -208,6 +209,9 @@ if EXECUTION_SERVICE_URL and "://" not in EXECUTION_SERVICE_URL:
     EXECUTION_SERVICE_URL = f"http://{EXECUTION_SERVICE_URL}"
 EXECUTION_SERVICE_TOKEN = env.str("EXECUTION_SERVICE_TOKEN") if EXECUTION_SERVICE_URL else ""
 EXECUTION_SERVICE_TIMEOUT = env.float("EXECUTION_SERVICE_TIMEOUT", default=3.0)
+# Where browsers find previews. It must be another website than this one, or generated code would
+# share its cookies. Empty turns previews off.
+PREVIEW_URL = env.str("PREVIEW_URL", default="")
 
 # --- Internationalisation, static files, logging --------------------------------------
 

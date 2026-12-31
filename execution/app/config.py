@@ -10,6 +10,10 @@ class Settings(BaseSettings):
     # Required, with no default: the service must not start without a token.
     internal_token: SecretStr = Field(min_length=32)
     enable_docs: bool = False
+    # The only website that may show previews in a frame.
+    app_origin: str = Field(default="http://localhost:5173", pattern=r"^https?://[\w.:-]+$")
+    # The host that browsers use for previews. Internal endpoints do not exist there.
+    public_host: str = ""
 
 
 @lru_cache

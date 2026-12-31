@@ -10,12 +10,16 @@ export default defineRailway(() => {
   }
   // Only the worker talks to the AI, so only the worker has the key.
   const ai = { AI_PROVIDER: 'gemini' }
+  // Previews of generated websites have their own address, so that browsers keep them apart from
+  // FINGO. Made once with `railway domain --service worker --port 8100`.
+  const appUrl = 'https://fingo-production-d8482b14.up.railway.app'
+  const previewHost = 'worker-production-8dc2bc70.up.railway.app'
   const region = { 'europe-west4-drams3a': 1 } // Amsterdam: closest to the database in Ireland.
 
   // Django plus the built React app. Code is uploaded with `railway up`.
   const app = service('fingo', {
     build: { builder: 'DOCKERFILE', dockerfilePath: 'Dockerfile' },
-    preDeploy: 'python manage.py migrate --noinput',
+    preDeploy: 'as-user fingo python manage.py migrate --noinput',
     healthcheck: '/api/v1/health/ready',
     healthcheckTimeout: 120,
     replicas: region,
@@ -27,16 +31,22 @@ export default defineRailway(() => {
       ...storage,
       ...ai,
       SUPABASE_SECRET_KEY: preserve(), // Set once by hand from backend/.env.storage.
+      EXECUTION_SERVICE_URL: 'http://worker.railway.internal:8100',
+      EXECUTION_SERVICE_TOKEN: { generator: '${{secret(64)}}', isSealed: true },
+      PREVIEW_URL: `https://${previewHost}`,
     },
   })
 
   // Background jobs, from the same image. It also sends jobs that Redis lost (`--beat`), so there
   // must be exactly one. It never sleeps, because it keeps asking for work. Two jobs at a time, so
-  // that a file check does not wait for a build, which takes a minute or more.
+  // that a file check does not wait for a build, which takes a minute or more. The preview service
+  // runs beside it as another user, see scripts/start-worker.
   const worker = service('worker', {
     build: { builder: 'DOCKERFILE', dockerfilePath: 'Dockerfile' },
-    start: 'celery -A config worker --beat --concurrency 2 --loglevel INFO',
-    preDeploy: 'python manage.py check_ai',
+    start: 'start-worker',
+    preDeploy: 'as-user fingo python manage.py check_ai',
+    healthcheck: '/health/live',
+    healthcheckTimeout: 120,
     replicas: region,
     env: {
       SECRET_KEY: { generator: '${{secret(64)}}', isSealed: true },
@@ -48,6 +58,13 @@ export default defineRailway(() => {
       AI_MODEL: 'gemini-3.8-flash,gemini-3.6-flash,gemini-3.5-flash-lite',
       GEMINI_API_KEY: preserve(), // Set once by hand from backend/.env.
       SUPABASE_SECRET_KEY: app.env.SUPABASE_SECRET_KEY,
+      EXECUTION_SERVICE_URL: 'http://localhost:8100',
+      EXECUTION_SERVICE_TOKEN: app.env.EXECUTION_SERVICE_TOKEN,
+      // The preview service gets only these three, and the port.
+      PORT: '8100',
+      INTERNAL_TOKEN: app.env.EXECUTION_SERVICE_TOKEN,
+      APP_ORIGIN: appUrl,
+      PUBLIC_HOST: previewHost,
     },
   })
 

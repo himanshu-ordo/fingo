@@ -4,7 +4,7 @@ Give it a goal. FINGO gets it done.
 
 An agent that builds and changes a website from a description. V1 produces plain HTML, CSS and JavaScript projects.
 
-**Status:** Phases 1 to 6 of 10 are done: setup, accounts and projects, project files, background jobs, AI generation, and the code editor with versions. FINGO can build a website and change it, but it cannot preview it, test it in a browser or pack it as a ZIP yet.
+**Status:** Phases 1 to 7 of 10 are done: setup, accounts and projects, project files, background jobs, AI generation, the code editor with versions, and the preview. FINGO can build a website, change it and show it, but it cannot test it in a browser or pack it as a ZIP yet.
 
 ## Run it locally
 
@@ -31,11 +31,11 @@ Open <http://localhost:5173/status>. All five rows should say "Working".
 | --- | --- | --- |
 | `frontend/` | React, Vite, TypeScript, Tailwind | Everything the user sees |
 | `backend/` | Django, DRF and the Celery worker | All business logic and all stored data |
-| `execution/` | FastAPI, internal only | Sandboxes and previews (from Phase 7). Stores nothing |
+| `execution/` | FastAPI, on its own address | Previews of generated websites, in memory only |
 
 ```
 Browser ── /api ──> Django ──> PostgreSQL (Supabase)
-                      │  └───> FastAPI execution service
+                      │  └───> FastAPI execution service <── /p/{token}/ ── preview frame
                       └─ Redis ──> Celery worker ──> PostgreSQL
 ```
 
@@ -59,6 +59,7 @@ Successful responses are `{"data": ...}`. Failures are `{"error": {"code", "mess
 | `GET`, `POST /api/v1/projects/{id}/snapshots` | List the versions, or save the files as one |
 | `GET`, `DELETE /api/v1/projects/{id}/snapshots/{snapshot_id}` | See what going back to a version would change, or delete it |
 | `POST /api/v1/projects/{id}/snapshots/{snapshot_id}/restore` | Go back to a version |
+| `POST /api/v1/projects/{id}/preview` | Start the preview, or update it. Answers with its address |
 | `GET /api/v1/jobs/{id}` | Status, progress, result or error of a job you started |
 | `GET /api/v1/system/status` | Also checks the execution service |
 | `POST /api/v1/system/heartbeats` | Queue a test job for the worker |
@@ -101,6 +102,24 @@ The files that people edit are the working copy. A version is an unchangeable co
 - Going back changes only the files that differ. An editor that still has an older text open gets a conflict, not a silent overwrite.
 - A project keeps 30 versions, or 20 MB of text. The oldest automatic ones go first, and those that the user saved go last.
 
+## Preview
+
+The project page shows the website in a frame and loads it again after every change. Django sends the files to the execution service, which serves them at `/p/{token}/` on its own address. FINGO's servers never run generated code. Only the visitor's browser does, locked in like this:
+
+- **Another website.** The preview has a different address than FINGO, and `PREVIEW_URL` must keep it that way. Locally that is `127.0.0.1` for the preview and `localhost` for FINGO.
+- **No identity.** The frame and the `Content-Security-Policy: sandbox` header take away the page's origin, also in a tab of its own. It cannot use FINGO's cookies or API, or read another preview. Only FINGO may put it in a frame, and forms cannot send anything.
+- **A secret address for a short time.** The token cannot be guessed, but whoever has the link can see the website. A preview ends after 30 minutes without use, two hours after its last update, or when the project is deleted. The project page starts a new one by itself.
+
+[execution/app/static/frame.js](execution/app/static/frame.js) runs before the website's own scripts. It replaces `localStorage`, which a page without an identity does not have, with one that lasts until the preview is closed. It also reports script errors and missing files to the project page. Links that start with `/` are rewritten to stay inside the preview.
+
+| Setting | Where | Meaning |
+| --- | --- | --- |
+| `EXECUTION_SERVICE_URL`, `EXECUTION_SERVICE_TOKEN` | Django, worker | Where the service is, and the shared token |
+| `PREVIEW_URL` | Django | The address that browsers use for previews |
+| `INTERNAL_TOKEN` | Execution service | The same token |
+| `APP_ORIGIN` | Execution service | FINGO's address, the only one that may show previews in a frame |
+| `PUBLIC_HOST` | Execution service | The public host name. `/internal/` does not exist there |
+
 ## Supabase
 
 ```sh
@@ -131,14 +150,14 @@ railway up --service worker  # deploy the same code to the background worker
 Live at <https://fingo-production-d8482b14.up.railway.app>. Pushing to GitHub does not deploy.
 
 - The Free plan allows three services and $5 of usage a month. FINGO uses all three: the app, the Celery worker and Redis. The worker needs 220 to 260 MB of memory and never sleeps, which costs roughly $2.50 of the $5.
-- The execution service (Phase 7) would be a fourth service, so it needs another place.
+- The execution service would be a fourth service, so it runs in the worker's container, on the worker's public address. [scripts/start-worker](scripts/start-worker) starts both as different users, and the execution service cannot read the worker's keys. If one of them stops, Railway starts both again.
 - When the monthly usage runs out, Railway stops the services until the next month. It cannot charge without a card.
 
 ## Design decisions
 
 - **One origin for the browser.** Vite proxies `/api` to Django, and in production Django serves the built app itself. Session cookies stay first-party and no CORS rules are needed.
 - **The user model came first.** Django cannot easily change it after the first migration, so sign-in by email and UUID keys were set up in Phase 1.
-- **The execution service gets no secrets.** It has its own `.env` with only a shared token, because it will sit closest to untrusted generated code.
+- **The execution service gets no secrets.** It has its own `.env` with only a shared token, because it sits closest to untrusted generated code.
 - **Closed by default.** API endpoints require sign-in unless they opt out. Missing secrets stop startup.
 - **Background work is a row in Postgres first.** `enqueue()` in `apps/jobs/service.py` saves the job in the same transaction as the change that needs it, and Celery only gets its ID. Every 15 seconds a relay sends what was not sent, retries what failed for a moment, and rescues jobs whose worker died. Redis can lose everything without losing work.
 - **Jobs can run twice, but count once.** A worker claims a job in one statement, a late worker cannot overwrite a newer attempt, and clients can send an `Idempotency-Key` so that a repeated request does not start a second job.

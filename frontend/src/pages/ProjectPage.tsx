@@ -8,6 +8,7 @@ import { CheckFiles } from '../features/checks/CheckFiles'
 import type { ProjectFile } from '../features/files/api'
 import { FilesPanel } from '../features/files/FilesPanel'
 import { deleteProject, formatDate, getProject, type Project } from '../features/projects/api'
+import { PreviewPanel } from '../features/preview/PreviewPanel'
 import { VersionsPanel } from '../features/versions/VersionsPanel'
 import type { ApiError } from '../lib/api'
 
@@ -92,6 +93,7 @@ function Workspace({ projectId }: { projectId: string }) {
           />
         )}
       </div>
+      {files && <PreviewPanel projectId={projectId} files={files} />}
       <FilesPanel
         projectId={projectId}
         locked={working}

@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# The Celery worker and the preview service in one container, because the free host has no room for
+# another service. They run as different users. The preview service gets only the settings named
+# here, so it never sees the keys of the database, the storage or the AI.
+set -euo pipefail
+
+as-user fingo celery -A config worker --beat --concurrency 2 --loglevel INFO &
+worker=$!
+(
+  cd /execution
+  exec env -i PATH=/execution/.venv/bin:/usr/local/bin:/usr/bin:/bin PYTHONUNBUFFERED=1 \
+    INTERNAL_TOKEN="$INTERNAL_TOKEN" APP_ORIGIN="$APP_ORIGIN" PUBLIC_HOST="$PUBLIC_HOST" \
+    as-user preview uvicorn app.main:create_app --factory --host "" --port "${PORT:-8100}" \
+    --no-access-log --no-server-header
+) &
+preview=$!
+
+# Celery finishes its jobs after a TERM, so wait for it.
+trap 'kill -TERM "$worker" "$preview" 2>/dev/null || true' TERM INT
+code=0
+wait -n "$worker" "$preview" || code=$?
+# One of them ended. Stop the other too, and let the host start both again.
+kill -TERM "$worker" "$preview" 2>/dev/null || true
+wait "$worker" "$preview" 2>/dev/null || true
+exit "$code"

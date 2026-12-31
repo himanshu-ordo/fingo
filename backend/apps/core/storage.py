@@ -69,3 +69,17 @@ def link(key: str) -> str:
     path = f"/object/sign/{_bucket()}/{quote(key)}"
     signed = _request("POST", path, json={"expiresIn": LINK_SECONDS}).json()["signedURL"]
     return f"{settings.SUPABASE_URL.rstrip('/')}/storage/v1{signed}"
+
+
+def links(keys: Sequence[str], seconds: int) -> dict[str, str]:
+    """Links to several objects at once, by key."""
+    if not keys:
+        return {}
+    body = {"expiresIn": seconds, "paths": list(keys)}
+    signed = _request("POST", f"/object/sign/{_bucket()}", json=body).json()
+    found = {one["path"]: one["signedURL"] for one in signed if one.get("signedURL")}
+    if missing := set(keys) - found.keys():
+        # The rest of the website can still be shown.
+        logger.warning("Storage has no %s", ", ".join(sorted(missing)))
+    base = f"{settings.SUPABASE_URL.rstrip('/')}/storage/v1"
+    return {key: base + path for key, path in found.items()}
