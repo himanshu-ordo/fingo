@@ -200,7 +200,7 @@ railway up --service worker  # deploy the same code to the background worker
 
 Live at <https://fingo-production-d8482b14.up.railway.app>. Pushing to GitHub does not deploy.
 
-- The Free plan allows three services and $5 of usage a month. FINGO uses all three: the app, the Celery worker and Redis. The worker with the preview service needs about 330 MB of memory and never sleeps, which costs roughly $3.30 of the $5. The app sleeps after ten quiet minutes. Awake all month, it would cost $1.60 and the total would be over $5.
+- The Free plan allows three services and $5 of usage a month. FINGO uses all three: the app, the Celery worker and Redis. The worker with the preview service needs about 390 MB of memory and never sleeps, which costs roughly $3.90 of the $5, and Redis $0.30. The app sleeps after ten quiet minutes and takes about six seconds to wake up. Awake all month, it would cost $1.70 and the total would be over $5, so there is room for about 14 hours a day.
 - The execution service would be a fourth service, so it runs in the worker's container, on the worker's public address. So does the test browser. [scripts/start-worker](scripts/start-worker) starts them as different users, and only the worker can read its keys. If one of them stops, Railway starts all of them again.
 - When the monthly usage runs out, Railway stops the services until the next month. It cannot charge without a card.
 
@@ -216,7 +216,7 @@ Live at <https://fingo-production-d8482b14.up.railway.app>. Pushing to GitHub do
 - **AI answers are untrusted input.** Real answers have been valid JSON marked as finished with a page that stopped in the middle of a tag, so completeness is checked and not assumed.
 - **CodeMirror is loaded on demand.** It is larger than the rest of the app together, so it comes only when someone opens a text file.
 - **The sea is one WebGL shader** in `frontend/src/features/ocean/`, shared by the landing page and, slightly blurred, the background of every other page. It has no animation library and no video. It stops when the tab is hidden, lowers its resolution on slow devices, stays still for people who prefer reduced motion, and is replaced by a plain background without WebGL or a graphics chip.
-- **No idle connections.** Opening a Redis connection takes half a second on the host, so requests share them. 30 seconds after the last request the app closes them, because Redis checks on open ones every few minutes, and that would keep the app from sleeping. See [backend/apps/core/cache.py](backend/apps/core/cache.py).
+- **No idle connections.** Opening a connection to Redis or the database takes up to half a second on the host, so requests share them (`DB_POOL_IDLE_SECONDS` turns that on for the database). Soon after the last request the app closes them, because an open one would keep the app from sleeping. See [backend/apps/core/cache.py](backend/apps/core/cache.py).
 - **Django 5.2 LTS** rather than 6.1, for its longer support window.
 
 ## What V1 does not have
