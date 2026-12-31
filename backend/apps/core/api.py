@@ -21,6 +21,12 @@ class ServiceUnavailable(APIException):
     default_code = "service_unavailable"
 
 
+class Conflict(APIException):
+    status_code = status.HTTP_409_CONFLICT
+    default_detail = "This was changed somewhere else."
+    default_code = "conflict"
+
+
 class Pagination(PageNumberPagination):
     def get_paginated_response(self, data: Any) -> Response:
         paginator = self.page.paginator

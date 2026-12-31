@@ -121,6 +121,8 @@ REST_FRAMEWORK = {
         # Automated browser tests register many users from one address.
         "register_ip": "1000/hour" if DEBUG else "20/hour",
         "project_create": "1000/hour" if DEBUG else "60/hour",
+        "file_write": "240/min",
+        "file_upload": "1000/hour" if DEBUG else "100/hour",
     },
 }
 # Railway's edge sets X-Real-IP itself. Anywhere else a client could forge it.
@@ -158,6 +160,17 @@ CELERY_REDIS_SOCKET_TIMEOUT = 5
 CELERY_RESULT_BACKEND_TRANSPORT_OPTIONS = {
     "retry_policy": {"max_retries": 1, "interval_start": 0, "interval_max": 0.2}
 }
+
+# --- Supabase Storage -----------------------------------------------------------------
+
+# Optional: without a URL, uploads answer 503 and everything else works.
+SUPABASE_URL = env.str("SUPABASE_URL", default="")
+SUPABASE_SECRET_KEY = env.str("SUPABASE_SECRET_KEY") if SUPABASE_URL else ""
+SUPABASE_STORAGE_BUCKET = env.str("SUPABASE_STORAGE_BUCKET", default="fingo-assets")
+# Larger uploads go to a temporary file on disk instead of memory.
+FILE_UPLOAD_MAX_MEMORY_SIZE = 1024 * 1024
+# JSON bodies. A text file may be 512 KB, and escaping can make it larger.
+DATA_UPLOAD_MAX_MEMORY_SIZE = 4 * 1024 * 1024
 
 # --- Internal execution service -----------------------------------------------------
 

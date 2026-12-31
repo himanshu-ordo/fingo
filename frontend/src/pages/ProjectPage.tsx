@@ -1,61 +1,14 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { AppHeader } from '../components/AppHeader'
-import { Button, Problem } from '../components/ui'
+import { ConfirmDialog } from '../components/ConfirmDialog'
+import { FilesPanel } from '../features/files/FilesPanel'
 import { deleteProject, formatDate, getProject, type Project } from '../features/projects/api'
-import { ApiError, toFormErrors } from '../lib/api'
-
-function DeleteProject({ project }: { project: Project }) {
-  const navigate = useNavigate()
-  const dialog = useRef<HTMLDialogElement>(null)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-
-  const confirm = async () => {
-    setBusy(true)
-    try {
-      await deleteProject(project.id)
-      await navigate('/projects', { replace: true })
-    } catch (cause) {
-      setError(toFormErrors(cause).form)
-      setBusy(false)
-    }
-  }
-
-  return (
-    <>
-      <Button tone="quiet" onClick={() => dialog.current?.showModal()}>
-        Delete project
-      </Button>
-      <dialog
-        ref={dialog}
-        aria-labelledby="delete-title"
-        className="m-auto w-[min(26rem,calc(100vw-3rem))] rounded-2xl bg-paper p-7 text-ink backdrop:bg-deep/60"
-      >
-        <h2 id="delete-title" className="font-display text-3xl font-medium wrap-anywhere">
-          Delete {project.name}?
-        </h2>
-        <p className="mt-3 text-ink-soft">This removes the project for good. You cannot undo it.</p>
-        {error && (
-          <div className="mt-4">
-            <Problem>{error}</Problem>
-          </div>
-        )}
-        <div className="mt-6 flex flex-wrap justify-end gap-2">
-          <Button tone="quiet" onClick={() => dialog.current?.close()}>
-            Keep project
-          </Button>
-          <Button tone="danger" disabled={busy} onClick={() => void confirm()}>
-            {busy ? 'Deleting…' : 'Delete project'}
-          </Button>
-        </div>
-      </dialog>
-    </>
-  )
-}
+import type { ApiError } from '../lib/api'
 
 export function ProjectPage() {
   const { id = '' } = useParams()
+  const navigate = useNavigate()
   const [project, setProject] = useState<Project | null>(null)
   const [error, setError] = useState<ApiError | null>(null)
 
@@ -92,9 +45,21 @@ export function ProjectPage() {
                 <h1 className="font-display text-5xl leading-tight font-medium wrap-anywhere">{project.name}</h1>
                 <p className="mt-1 text-sm">Created {formatDate(project.created_at)}</p>
               </div>
-              <DeleteProject project={project} />
+              <ConfirmDialog
+                action="Delete project"
+                busy="Deleting…"
+                keep="Keep project"
+                title={`Delete ${project.name}?`}
+                onConfirm={async () => {
+                  await deleteProject(project.id)
+                  await navigate('/projects', { replace: true, state: { deleted: true } })
+                }}
+              >
+                This removes the project and all its files for good. You cannot undo it.
+              </ConfirmDialog>
             </div>
             <p className="mt-6 max-w-prose leading-relaxed whitespace-pre-wrap wrap-anywhere">{project.goal}</p>
+            <FilesPanel projectId={project.id} />
           </>
         )}
       </main>

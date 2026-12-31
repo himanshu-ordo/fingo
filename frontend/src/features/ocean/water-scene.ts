@@ -59,8 +59,18 @@ export class WaterScene {
 
   /** Throws if WebGL is unavailable, so the caller can keep its fallback. */
   constructor(canvas: HTMLCanvasElement, layout: SceneLayout | null, onLost: () => void) {
-    const gl = canvas.getContext('webgl', { alpha: true, antialias: false, powerPreference: 'low-power' })
+    const gl = canvas.getContext('webgl', {
+      alpha: true,
+      antialias: false,
+      powerPreference: 'low-power',
+      failIfMajorPerformanceCaveat: true,
+    })
     if (!gl) throw new Error('WebGL is unavailable')
+    // Without a graphics chip the processor would draw every frame and slow the whole page.
+    // Chrome does not count its own software renderer as a caveat, so look at the name too.
+    const info = gl.getExtension('WEBGL_debug_renderer_info')
+    const renderer = info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : ''
+    if (/swiftshader|llvmpipe|basic render/i.test(renderer)) throw new Error('There is no graphics chip')
     this.gl = gl
     this.canvas = canvas
     this.layout = layout
@@ -142,18 +152,21 @@ export class WaterScene {
     this.swim(step)
     this.draw()
     this.adapt(elapsed)
-    this.frame = requestAnimationFrame(this.tick)
+    this.frame = this.moving ? requestAnimationFrame(this.tick) : 0
   }
 
-  /** Lowers the resolution on devices that cannot keep up. */
+  /** Lowers the resolution on devices that cannot keep up, and in the end holds still. */
   private adapt(elapsed: number) {
     // Very long gaps are the tab or the main thread, not the drawing.
     if (elapsed > 250) return
     this.slowFrames = elapsed > (this.layout ? 21 : 55) ? this.slowFrames + 1 : Math.max(0, this.slowFrames - 0.5)
-    if (this.slowFrames > 24 && this.quality < QUALITY_STEPS.length - 1) {
+    if (this.slowFrames <= 24) return
+    this.slowFrames = 0
+    if (this.quality < QUALITY_STEPS.length - 1) {
       this.quality++
-      this.slowFrames = 0
       this.measure()
+    } else {
+      this.moving = false
     }
   }
 

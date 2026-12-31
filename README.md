@@ -21,7 +21,7 @@ Open <http://localhost:5173/status>. All five rows should say "Working".
 | --- | --- |
 | `make test` | Unit tests for all three codebases |
 | `make test-integration` | A real Celery worker against real Redis and Postgres |
-| `make e2e` | Browser test through every service (needs `make dev` running) |
+| `make e2e` | Browser test through every service (needs `make dev` running, and `make storage` once) |
 | `make lint` | Ruff, oxlint and the TypeScript compiler |
 | `make gemini` | Check a Gemini API key and save it to `backend/.env` (used from Phase 5) |
 
@@ -51,6 +51,9 @@ Successful responses are `{"data": ...}`. Failures are `{"error": {"code", "mess
 | `POST /api/v1/auth/register`, `login`, `logout` | Accounts, using session cookies |
 | `GET`, `POST /api/v1/projects` | List your projects (`?page=`), or create one |
 | `GET`, `DELETE /api/v1/projects/{id}` | View or delete one of your projects |
+| `GET`, `POST /api/v1/projects/{id}/files` | List the files, or create a text file |
+| `POST /api/v1/projects/{id}/files/upload` | Upload a file as form data: `path` and `file` |
+| `GET`, `PATCH`, `DELETE /api/v1/projects/{id}/files/{file_id}` | Read, change or delete a file. A `PATCH` sends the `version` it is based on and gets 409 if there is a newer one |
 | `GET /api/v1/system/status` | Also checks the execution service |
 | `POST /api/v1/system/heartbeats` | Queue a test job for the worker |
 | `GET /api/v1/system/heartbeats/{id}` | Result of that job |
@@ -68,6 +71,12 @@ make supabase
 This asks for the database password, connects through the session pooler, runs the migrations and saves the connection string to `backend/.env.supabase` (ignored by Git). It also removes the access that Supabase's public API roles get by default, so the public key cannot read FINGO's tables. As a second safeguard, turn off the Data API in the Supabase dashboard; FINGO does not use it.
 
 Local development and tests keep using the Postgres in `docker-compose.yml`, so they never touch production data.
+
+```sh
+make storage
+```
+
+This asks for a Supabase **secret key** (`sb_secret_…`) and creates two private buckets: `fingo-assets` for production and `fingo-assets-dev` for local work and the browser tests. Images, videos and fonts go there, and browsers get links that work for ten minutes. Text files are stored in Postgres. Which files are allowed, and how large they may be, is in [backend/apps/projects/paths.py](backend/apps/projects/paths.py).
 
 ## Deployment
 

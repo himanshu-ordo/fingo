@@ -1,16 +1,32 @@
+import logging
+from typing import Any
+from uuid import UUID
+
 from django.db.models import QuerySet
 from rest_framework import status
+from rest_framework.exceptions import ValidationError
 from rest_framework.generics import get_object_or_404
 from rest_framework.pagination import BasePagination
+from rest_framework.parsers import MultiPartParser
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.settings import api_settings
 from rest_framework.views import APIView
 
-from apps.core.api import success
+from apps.core import storage
+from apps.core.api import ServiceUnavailable, success
 from apps.core.throttling import UserThrottle
-from apps.projects.models import Project
-from apps.projects.serializers import ProjectSerializer
+from apps.projects import files, paths
+from apps.projects.models import Project, ProjectFile
+from apps.projects.serializers import (
+    FileChangeSerializer,
+    FileSerializer,
+    NewFileSerializer,
+    ProjectSerializer,
+    UploadSerializer,
+)
+
+logger = logging.getLogger(__name__)
 
 
 def projects_of(request: Request) -> QuerySet[Project]:
@@ -42,10 +58,93 @@ class ProjectListView(APIView):
 
 
 class ProjectDetailView(APIView):
-    def get(self, request: Request, project_id: str) -> Response:
+    def get(self, request: Request, project_id: UUID) -> Response:
         project = get_object_or_404(projects_of(request), pk=project_id)
         return success(ProjectSerializer(project).data)
 
-    def delete(self, request: Request, project_id: str) -> Response:
-        get_object_or_404(projects_of(request), pk=project_id).delete()
+    def delete(self, request: Request, project_id: UUID) -> Response:
+        files.delete_project(get_object_or_404(projects_of(request), pk=project_id))
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class FileWriteThrottle(UserThrottle):
+    scope = "file_write"
+
+
+class FileUploadThrottle(UserThrottle):
+    scope = "file_upload"
+
+
+class ProjectFilesView(APIView):
+    """Base for everything below one project."""
+
+    def project(self) -> Project:
+        return get_object_or_404(projects_of(self.request), pk=self.kwargs["project_id"])
+
+    def get_throttles(self) -> list[UserThrottle]:
+        return [] if self.request.method == "GET" else [FileWriteThrottle()]
+
+
+class FileListView(ProjectFilesView):
+    def get(self, request: Request, project_id: UUID) -> Response:
+        # Not paged: a project has at most MAX_FILES files, and the explorer needs them all.
+        return success(FileSerializer(self.project().files.defer("content"), many=True).data)
+
+    def post(self, request: Request, project_id: UUID) -> Response:
+        project = self.project()
+        data = NewFileSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        file = files.create_text(project, **data.validated_data)
+        return success(with_content(file), status.HTTP_201_CREATED)
+
+
+class FileUploadView(ProjectFilesView):
+    parser_classes = [MultiPartParser]
+
+    def get_throttles(self) -> list[UserThrottle]:
+        return [FileUploadThrottle()]
+
+    def initial(self, request: Request, *args: Any, **kwargs: Any) -> None:
+        # Refused before any of it is read. The extra room is for the form around the file.
+        if int(request.META.get("CONTENT_LENGTH") or 0) > paths.MAX_ASSET_BYTES + 64 * 1024:
+            limit = paths.MAX_ASSET_BYTES // (1024 * 1024)
+            raise ValidationError({"file": [f"This file is too large. The limit is {limit} MB."]})
+        super().initial(request, *args, **kwargs)
+
+    def post(self, request: Request, project_id: UUID) -> Response:
+        project = self.project()
+        data = UploadSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        file = files.create_from_upload(
+            project, data.validated_data["path"], data.validated_data["file"]
+        )
+        return success(FileSerializer(file).data, status.HTTP_201_CREATED)
+
+
+class FileDetailView(ProjectFilesView):
+    def get(self, request: Request, project_id: UUID, file_id: UUID) -> Response:
+        return success(with_content(get_object_or_404(self.project().files, pk=file_id)))
+
+    def patch(self, request: Request, project_id: UUID, file_id: UUID) -> Response:
+        project = self.project()
+        data = FileChangeSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        return success(FileSerializer(files.update(project, file_id, **data.validated_data)).data)
+
+    def delete(self, request: Request, project_id: UUID, file_id: UUID) -> Response:
+        files.delete(self.project(), file_id)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+def with_content(file: ProjectFile) -> dict[str, Any]:
+    """A file with its text, or with a short-lived link if it is an asset."""
+    data = {**FileSerializer(file).data, "content": None, "url": None}
+    if not file.is_asset:
+        data["content"] = file.content
+        return data
+    try:
+        data["url"] = storage.link(file.storage_key)
+    except storage.StorageError as exc:
+        logger.exception("Could not create a link")
+        raise ServiceUnavailable("This file cannot be opened right now.") from exc
+    return data

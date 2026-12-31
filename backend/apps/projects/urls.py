@@ -5,4 +5,15 @@ from apps.projects import views
 urlpatterns = [
     path("projects", views.ProjectListView.as_view(), name="project-list"),
     path("projects/<uuid:project_id>", views.ProjectDetailView.as_view(), name="project-detail"),
+    path("projects/<uuid:project_id>/files", views.FileListView.as_view(), name="file-list"),
+    path(
+        "projects/<uuid:project_id>/files/upload",
+        views.FileUploadView.as_view(),
+        name="file-upload",
+    ),
+    path(
+        "projects/<uuid:project_id>/files/<uuid:file_id>",
+        views.FileDetailView.as_view(),
+        name="file-detail",
+    ),
 ]

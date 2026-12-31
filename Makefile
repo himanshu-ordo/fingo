@@ -1,4 +1,4 @@
-.PHONY: setup supabase gemini infra migrate dev test test-integration e2e lint
+.PHONY: setup supabase storage gemini infra migrate dev test test-integration e2e lint
 
 setup:            ## Install dependencies and create local .env files
 	./scripts/setup-env.sh
@@ -8,6 +8,9 @@ setup:            ## Install dependencies and create local .env files
 
 supabase:         ## Connect to Supabase, secure it and run migrations
 	cd backend && uv run python ../scripts/connect_supabase.py
+
+storage:          ## Connect to Supabase Storage for images and other assets
+	cd backend && uv run python ../scripts/connect_storage.py
 
 gemini:           ## Check and save the Gemini API key
 	cd backend && uv run python ../scripts/connect_gemini.py

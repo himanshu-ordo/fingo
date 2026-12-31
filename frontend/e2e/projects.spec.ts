@@ -1,17 +1,5 @@
-import { expect, test, type Page } from '@playwright/test'
-
-const PASSWORD = 'correct-horse-battery'
-
-async function register(page: Page, email: string) {
-  await page.goto('/')
-  await page.getByRole('link', { name: 'Get started' }).first().click()
-  await page.getByLabel('Email').fill(email)
-  await page.getByLabel('Password').fill(PASSWORD)
-  await page.getByRole('button', { name: 'Create account' }).click()
-  await expect(page.getByText('No projects yet')).toBeVisible()
-}
-
-const newEmail = () => `e2e-${crypto.randomUUID()}@example.com`
+import { expect, test } from '@playwright/test'
+import { createProject, newEmail, PASSWORD, register } from './helpers.js'
 
 // Phase 2 integration test: a registered user can create and manage their own projects.
 test('register, create a project, sign out and in, delete it', async ({ page, browser }) => {
@@ -22,10 +10,7 @@ test('register, create a project, sign out and in, delete it', async ({ page, br
   await expect(page.getByText('Describe what you want to build.')).toBeVisible()
   await expect(page.getByText('Give the project a name.')).toBeVisible()
 
-  await page.getByLabel('What do you want to build?').fill('A site for my bakery')
-  await page.getByLabel('Project name').fill('Bakery')
-  await page.getByRole('button', { name: 'Create project' }).click()
-  await expect(page.getByRole('heading', { name: 'Bakery' })).toBeVisible()
+  await createProject(page)
   const address = page.url()
 
   // Somebody else cannot open it.

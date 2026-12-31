@@ -6,6 +6,7 @@ import * as projects from './features/projects/api'
 import { routes } from './routes'
 
 vi.mock('./features/projects/api')
+vi.mock('./features/files/api', () => ({ listFiles: () => Promise.resolve([]) }))
 
 const visit = (path: string, status: 'signed-in' | 'signed-out' | 'unavailable') => {
   const user = status === 'signed-in' ? { id: '1', email: 'ada@example.com' } : null

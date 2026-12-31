@@ -1,3 +1,8 @@
+:root:has(.ocean) {
+  /* Seen when a phone pulls the page past its end. */
+  background: #07405f;
+}
+
 .ocean {
   --shade: 3 38 62;
   color: white;
