@@ -148,7 +148,7 @@ function Picture({ link, name, className }: { link?: string; name: string; class
   if (!link) return null
   return (
     <a href={link} target="_blank" rel="noopener noreferrer" className={`overflow-hidden rounded-md bg-white ${className}`}>
-      <img src={link} alt={name} loading="lazy" className="size-full object-cover object-top" />
+      <img src={link} alt={name} loading="lazy" className="w-full" />
     </a>
   )
 }
